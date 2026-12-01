@@ -8,4 +8,4 @@ App (PWA) para registrar o ponto de prestação de serviço com localização GP
 
 ## Planilha Google para a empresa
 
-O arquivo `google-sheets/Code.gs` recebe os registros do app numa planilha Google (abas "Dias trabalhados" e "Registros (log)"). Cole-o em Extensões → Apps Script da planilha, troque a senha, implante como App da Web (executar como: você; acesso: qualquer pessoa) e cole o endereço e a senha em Ajustes no app.
+O arquivo `google-sheets/Code.gs` recebe os registros do app numa planilha Google (aba "Resumo", uma aba por mês como "2026-12 Dez" e a aba "Registros (log)"). Cole-o em Extensões → Apps Script da planilha, troque a senha, implante como App da Web (executar como: você; acesso: qualquer pessoa) e cole o endereço e a senha em Ajustes no app.
