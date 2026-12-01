@@ -5,3 +5,7 @@ App (PWA) para registrar o ponto de prestação de serviço com localização GP
 - `app.html`: fonte do app.
 - `sh build.sh`: gera `index.html` (versão instalável, com manifest e service worker).
 - Os dados ficam no navegador do celular (localStorage). Use Ajustes → Baixar backup para guardar uma cópia.
+
+## Planilha Google para a empresa
+
+O arquivo `google-sheets/Code.gs` recebe os registros do app numa planilha Google (abas "Dias trabalhados" e "Registros (log)"). Cole-o em Extensões → Apps Script da planilha, troque a senha, implante como App da Web (executar como: você; acesso: qualquer pessoa) e cole o endereço e a senha em Ajustes no app.

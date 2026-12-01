@@ -121,6 +121,7 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
       <span class="geo" id="geo">Localização: aguardando o primeiro registro</span>
       <button class="btn small" id="bUndo">Desfazer último</button>
     </div>
+    <span class="geo" id="sync"></span>
   </section>
 
   <section class="card" aria-label="Resumo do mês">
@@ -182,6 +183,12 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
   </div>
   <label class="field">Feriados municipais/estaduais (dd/mm, separados por vírgula)<input type="text" id="sFer" placeholder="25/01, 09/07"></label>
   <label class="field">Horas extras já pagas no ano (h:mm)<input type="text" id="sPagas" placeholder="0:00"></label>
+  <div class="field">Planilha Google da empresa
+    <span class="note">Cole o endereço do "App da Web" gerado no Apps Script e a senha definida no script. Cada registro passa a ir para a planilha na hora.</span>
+    <input type="url" id="sUrl" placeholder="https://script.google.com/macros/s/.../exec">
+    <input type="text" id="sTok" placeholder="Senha do script" autocomplete="off">
+    <div class="row"><button class="btn small" type="button" id="bSyncAll">Enviar todos os dias registrados</button><span class="note" id="sSyncMsg"></span></div>
+  </div>
   <div class="field">Backup dos dados
     <div class="row"><button class="btn small" type="button" id="bBackup">Baixar backup (.json)</button><label class="btn small">Restaurar backup<input type="file" id="fRestore" accept=".json,application/json" hidden></label></div>
   </div>
@@ -206,7 +213,7 @@ const hm=m=>{if(m==null)return"";const s=m<0?"-":"";m=Math.abs(Math.round(m));re
 const toMin=s=>{if(!s)return null;const p=String(s).split(":");if(p.length<2)return null;const h=+p[0],mi=+p[1];return isNaN(h)||isNaN(mi)?null:h*60+mi};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:""},pagas:{}};
+let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:"",syncUrl:"",syncToken:""},pagas:{},queue:{days:[],punches:[]}};
 function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);S={...S,...o,settings:{...S.settings,...(o.settings||{})}}}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast("Não consegui salvar neste navegador. Baixe um backup.");return false}}
 function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3200)}
@@ -282,11 +289,43 @@ async function punch(){
   const t=pad(now.getHours())+":"+pad(now.getMinutes());
   const g=await getPos();
   rec.p[i]={t,at:now.toISOString(),geo:g};
-  save();busy=false;b.disabled=false;
+  enqueue(key,[{i,p:rec.p[i]}]);
+  save();flush();busy=false;b.disabled=false;
   toast(NAMES[i]+" registrada às "+t+(g.err?" (sem localização)":""));
   render();
 }
-function undo(){const key=ymd(new Date()),rec=S.days[key];if(!rec||!rec.p)return;for(let i=3;i>=0;i--)if(rec.p[i]){const n=NAMES[i];rec.p[i]=null;rec.p.length=i;save();render();toast(n+" removida");return}toast("Nada para desfazer hoje")}
+function undo(){const key=ymd(new Date()),rec=S.days[key];if(!rec||!rec.p)return;for(let i=3;i>=0;i--)if(rec.p[i]){const n=NAMES[i];rec.p[i]=null;rec.p.length=i;enqueue(key,[]);save();render();flush();toast(n+" removida");return}toast("Nada para desfazer hoje")}
+
+/* ---------- Planilha Google ---------- */
+function dayPayload(key){const r=calc(key);const d=r.d;
+  const pts=r.p.filter(x=>x&&x.geo&&!x.geo.err);
+  return{data:pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),dia:DOW[r.dow],p:[0,1,2,3].map(i=>r.p[i]?r.p[i].t:""),
+    total:hm(r.w)||"0:00",extras:hm(r.ext)||"0:00",negativas:hm(r.neg)||"0:00",sabado:hm(r.sab)||"0:00",domingo:hm(r.dom)||"0:00",
+    extrasMin:r.ext,negMin:r.neg,obs:r.obs||(r.type==="plantao"?"Plantão":""),tipo:r.type||"",cls:r.cls,
+    mapa:pts.length?mapUrl(pts[pts.length-1].geo):"",manual:r.p.some(x=>x&&x.manual)}}
+function enqueue(key,items){const q=S.queue||(S.queue={days:[],punches:[]});if(!q.days.includes(key))q.days.push(key);
+  const d=parseYmd(key),data=pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear();
+  (items||[]).forEach(({i,p})=>{const g=p.geo||{};const ok=g&&g.lat!=null;
+    q.punches.push({data,registro:NAMES[i],hora:p.t,lat:ok?g.lat:"",lng:ok?g.lng:"",acc:ok?g.acc:"",erro:g.err||"",
+      dist:ok&&S.settings.work?Math.round(dist(S.settings.work,g)):"",origem:p.manual?"Editado à mão":"Registro no app"})})}
+let syncing=false,syncState="";
+async function flush(){
+  const s=S.settings,q=S.queue;if(!s.syncUrl||!q||(!q.days.length&&!q.punches.length)||syncing){renderSync();return}
+  syncing=true;syncState="enviando";renderSync();
+  const days=q.days.slice(),punches=q.punches.slice();
+  try{const res=await fetch(s.syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:s.syncToken,days:days.map(dayPayload),punches})});
+    const j=await res.json();
+    if(j.ok){q.days=q.days.filter(k=>!days.includes(k));q.punches=q.punches.slice(punches.length);save();syncState="ok"}
+    else syncState=j.error==="senha"?"senha":"erro";
+  }catch(e){syncState="offline"}
+  syncing=false;renderSync();
+}
+function renderSync(){const el=$("sync");if(!el)return;const s=S.settings,q=S.queue||{days:[]};
+  if(!s.syncUrl){el.textContent="Planilha Google não conectada (Ajustes)";el.className="geo";return}
+  const n=q.days.length;
+  el.className="geo"+(syncState==="senha"||syncState==="erro"||(n&&syncState==="offline")?" warn":"");
+  el.textContent=syncState==="enviando"?"Enviando para a planilha…":syncState==="senha"?"Planilha recusou a senha. Confira em Ajustes.":syncState==="erro"?"A planilha respondeu com erro. Tentarei de novo.":n?n+" dia(s) aguardando envio para a planilha":"Planilha Google em dia";}
+window.addEventListener("online",flush);
 
 /* ---------- Render ---------- */
 let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
@@ -336,16 +375,17 @@ $("dDay").addEventListener("close",()=>{if($("dDay").returnValue!=="ok"||!editKe
   const rec=S.days[editKey]||{p:[]};const old=rec.p||[];const np=[];
   for(let i=0;i<4;i++){const v=$("e"+i).value;if(!v){np[i]=null;continue}const t=String(toMin(v)/60|0)+":"+pad(toMin(v)%60);
     np[i]=old[i]&&old[i].t.padStart(5,"0")===v.padStart(5,"0")?old[i]:{t,at:null,geo:old[i]?old[i].geo:null,manual:true}}
-  rec.p=np;rec.type=$("eType").value;rec.obs=$("eObs").value.trim();S.days[editKey]=rec;save();render();toast("Dia salvo")});
+  rec.p=np;rec.type=$("eType").value;rec.obs=$("eObs").value.trim();S.days[editKey]=rec;
+  enqueue(editKey,np.map((p,i)=>p&&p!==old[i]?{i,p}:null).filter(Boolean));save();render();flush();toast("Dia salvo")});
 
 /* ---------- Ajustes ---------- */
 const hhmm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
-$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
+$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";$("sUrl").value=s.syncUrl||"";$("sTok").value=s.syncToken||"";$("sSyncMsg").textContent="";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
   $("sWork").textContent=s.work?"Salvo: "+s.work.lat.toFixed(5)+", "+s.work.lng.toFixed(5):"Não definido. Com ele salvo, cada registro mostra a distância até o local.";$("dSet").showModal()};
 let pendingWork=undefined;
 $("sWorkSet").onclick=async()=>{$("sWork").textContent="Obtendo localização…";const g=await getPos();if(g.err){$("sWork").textContent=g.err;return}pendingWork={lat:g.lat,lng:g.lng};$("sWork").textContent="Novo local: "+g.lat.toFixed(5)+", "+g.lng.toFixed(5)+" (±"+g.acc+" m). Salve para confirmar."};
 $("dSet").addEventListener("close",()=>{if($("dSet").returnValue!=="ok"){pendingWork=undefined;return}const s=S.settings;
-  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();
+  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();s.syncUrl=$("sUrl").value.trim();s.syncToken=$("sTok").value.trim();
   if(pendingWork!==undefined)s.work=pendingWork;pendingWork=undefined;
   const pg=toMin($("sPagas").value);S.pagas[view.getFullYear()]=pg||0;for(const k in hcache)delete hcache[k];save();render();toast("Ajustes salvos")});
 
@@ -433,7 +473,11 @@ $("bPrev").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);re
 $("bNext").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
 
-load();render();
+$("bSyncAll").onclick=async()=>{const u=$("sUrl").value.trim();if(!u){$("sSyncMsg").textContent="Cole o endereço primeiro.";return}
+  S.settings.syncUrl=u;S.settings.syncToken=$("sTok").value.trim();Object.keys(S.days).sort().forEach(k=>enqueue(k,[]));save();
+  $("sSyncMsg").textContent="Enviando…";await flush();$("sSyncMsg").textContent=syncState==="ok"?"Tudo enviado.":syncState==="senha"?"Senha recusada.":"Não consegui enviar agora. Confira o endereço e a internet."};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
+load();render();flush();
 window.__ponto={calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
 })();
 </script>
