@@ -103,6 +103,8 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
 .today-extra .row input{flex:1 1 180px}
 .btn.toggle[aria-pressed="true"]{background:var(--orange);border-color:var(--orange);color:#1b1300}
 textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-height:64px;resize:vertical}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+@media (max-width:420px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 @media (prefers-reduced-motion:no-preference){.btn.primary:active{transform:scale(.98)}}
@@ -194,6 +196,15 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
     <span class="note" id="sWork">Não definido. Com ele salvo, cada registro mostra a distância até o local.</span>
     <div class="row"><button class="btn small" type="button" id="sWorkSet">Usar minha localização atual</button><label class="row" style="gap:6px">Raio (m)<input type="number" id="sRad" min="20" step="10" style="width:90px"></label></div>
   </div>
+  <div class="field">Horários do contrato e lembretes
+    <span class="note">Segunda a sexta</span>
+    <div class="grid4"><input type="time" id="hU0" aria-label="Entrada"><input type="time" id="hU1" aria-label="Saída intervalo"><input type="time" id="hU2" aria-label="Retorno intervalo"><input type="time" id="hU3" aria-label="Saída"></div>
+    <span class="note">Sábado</span>
+    <div class="grid4"><input type="time" id="hS0" aria-label="Entrada sábado"><input type="time" id="hS1" aria-label="Saída sábado"></div>
+    <label class="row" style="gap:6px">Avisar também<input type="number" id="hAnte" min="0" max="60" style="width:70px">minutos antes</label>
+    <div class="row"><button class="btn small" type="button" id="bIcs">Adicionar lembretes ao calendário</button><span class="note" id="sIcsMsg"></span></div>
+    <span class="note">Cria alarmes repetidos no calendário do celular para cada batida, sem os feriados. Se mudar os horários, apague os lembretes antigos no calendário e adicione de novo.</span>
+  </div>
   <label class="field">Feriados municipais/estaduais (dd/mm, separados por vírgula)<input type="text" id="sFer" placeholder="25/01, 09/07"></label>
   <label class="field">Horas extras já pagas no ano (h:mm)<input type="text" id="sPagas" placeholder="0:00"></label>
   <div class="field">Planilha Google da empresa
@@ -226,7 +237,7 @@ const hm=m=>{if(m==null)return"";const s=m<0?"-":"";m=Math.abs(Math.round(m));re
 const toMin=s=>{if(!s)return null;const p=String(s).split(":");if(p.length<2)return null;const h=+p[0],mi=+p[1];return isNaN(h)||isNaN(mi)?null:h*60+mi};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:"",syncUrl:"",syncToken:""},pagas:{},queue:{days:[],punches:[]}};
+let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:"",syncUrl:"",syncToken:"",horarios:{u:["08:15","11:45","13:30","18:00"],s:["08:00","12:00"]},ante:5},pagas:{},queue:{days:[],punches:[]}};
 function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);S={...S,...o,settings:{...S.settings,...(o.settings||{})}}}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast("Não consegui salvar neste navegador. Baixe um backup.");return false}}
 function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3200)}
@@ -410,13 +421,41 @@ $("dDay").addEventListener("close",()=>{if($("dDay").returnValue!=="ok"||!editKe
   enqueue(editKey,np.map((p,i)=>p&&p!==old[i]?{i,p}:null).filter(Boolean));save();render();flush();toast("Dia salvo")});
 
 /* ---------- Ajustes ---------- */
+function readHor(){const s=S.settings;s.horarios={u:[0,1,2,3].map(i=>$("hU"+i).value).filter(Boolean),s:[0,1].map(i=>$("hS"+i).value).filter(Boolean)};const a=parseInt($("hAnte").value,10);s.ante=isNaN(a)?5:Math.max(0,Math.min(60,a))}
+function buildIcs(){
+  const s=S.settings,H=s.horarios,ante=s.ante??5,now=new Date();
+  const esc=t=>String(t).replace(/[\\;,]/g,m=>"\\"+m).replace(/\n/g,"\\n");
+  const fold=l=>{const out=[];while(l.length>73){out.push(l.slice(0,73));l=" "+l.slice(73)}out.push(l);return out.join("\r\n")};
+  const dt=(d,t)=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+"T"+t.replace(":","").padStart(4,"0")+"00";
+  const first=days=>{const d=new Date(now.getFullYear(),now.getMonth(),now.getDate());while(!days.includes(d.getDay()))d.setDate(d.getDate()+1);return d};
+  const app=location.protocol==="https:"&&!/claude/.test(location.hostname)?location.href.split("#")[0]:"";
+  const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"");
+  const L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Cartao Ponto//PT-BR","CALSCALE:GREGORIAN","METHOD:PUBLISH","X-WR-CALNAME:Cartão Ponto","X-WR-TIMEZONE:America/Sao_Paulo",
+    "BEGIN:VTIMEZONE","TZID:America/Sao_Paulo","BEGIN:STANDARD","DTSTART:19700101T000000","TZOFFSETFROM:-0300","TZOFFSETTO:-0300","TZNAME:-03","END:STANDARD","END:VTIMEZONE"];
+  const NU=["entrada","saída para o intervalo","retorno do intervalo","saída"],NS=["entrada (sábado)","saída (sábado)"];
+  const hol=[];for(const y of [now.getFullYear(),now.getFullYear()+1,now.getFullYear()+2])Object.keys(holidays(y)).forEach(k=>{const d=parseYmd(k);if(d>=now)hol.push(d)});
+  const ev=(id,days,byday,t,name)=>{const d=first(days);
+    const ex=hol.filter(h=>days.includes(h.getDay())).map(h=>dt(h,t));
+    const end=toMin(t)+5,te=pad(Math.floor(end/60)%24)+":"+pad(end%60);
+    L.push("BEGIN:VEVENT","UID:cartao-ponto-"+id+"@paulogiron.github.io","DTSTAMP:"+stamp,"SEQUENCE:"+Math.floor(Date.now()/60000),
+      "DTSTART;TZID=America/Sao_Paulo:"+dt(d,t),"DTEND;TZID=America/Sao_Paulo:"+dt(d,te),"RRULE:FREQ=WEEKLY;BYDAY="+byday,
+      fold("SUMMARY:"+esc("Bater ponto: "+name+" "+t)));
+    if(ex.length)fold("EXDATE;TZID=America/Sao_Paulo:"+ex.join(",")).split("\r\n").forEach(x=>L.push(x));
+    if(app)L.push(fold("DESCRIPTION:"+esc("Abra o Cartão Ponto: "+app)),fold("URL:"+app));
+    L.push("TRANSP:TRANSPARENT");
+    const al=tr=>L.push("BEGIN:VALARM","ACTION:DISPLAY",fold("DESCRIPTION:"+esc("Bater ponto: "+name)),"TRIGGER:"+tr,"END:VALARM");
+    if(ante>0)al("-PT"+ante+"M");al("PT0M");L.push("END:VEVENT")};
+  H.u.forEach((t,i)=>ev("u"+i,[1,2,3,4,5],"MO,TU,WE,TH,FR",t,NU[i]||"registro"));
+  H.s.forEach((t,i)=>ev("s"+i,[6],"SA",t,NS[i]||"registro (sábado)"));
+  L.push("END:VCALENDAR");return L.join("\r\n")+"\r\n";
+}
 const hhmm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
-$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";$("sUrl").value=s.syncUrl||"";$("sTok").value=s.syncToken||"";$("sSyncMsg").textContent="";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
+$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";const H=s.horarios;H.u.forEach((v,i)=>$("hU"+i).value=v);H.s.forEach((v,i)=>$("hS"+i).value=v);$("hAnte").value=s.ante??5;$("sIcsMsg").textContent="";$("sUrl").value=s.syncUrl||"";$("sTok").value=s.syncToken||"";$("sSyncMsg").textContent="";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
   $("sWork").textContent=s.work?"Salvo: "+s.work.lat.toFixed(5)+", "+s.work.lng.toFixed(5):"Não definido. Com ele salvo, cada registro mostra a distância até o local.";$("dSet").showModal()};
 let pendingWork=undefined;
 $("sWorkSet").onclick=async()=>{$("sWork").textContent="Obtendo localização…";const g=await getPos();if(g.err){$("sWork").textContent=g.err;return}pendingWork={lat:g.lat,lng:g.lng};$("sWork").textContent="Novo local: "+g.lat.toFixed(5)+", "+g.lng.toFixed(5)+" (±"+g.acc+" m). Salve para confirmar."};
 $("dSet").addEventListener("close",()=>{if($("dSet").returnValue!=="ok"){pendingWork=undefined;return}const s=S.settings;
-  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();s.syncUrl=$("sUrl").value.trim();s.syncToken=$("sTok").value.trim();
+  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();readHor();s.syncUrl=$("sUrl").value.trim();s.syncToken=$("sTok").value.trim();
   if(pendingWork!==undefined)s.work=pendingWork;pendingWork=undefined;
   const pg=toMin($("sPagas").value);S.pagas[view.getFullYear()]=pg||0;for(const k in hcache)delete hcache[k];save();render();toast("Ajustes salvos")});
 
@@ -504,6 +543,7 @@ $("bPrev").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);re
 $("bNext").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
 
+$("bIcs").onclick=()=>{readHor();save();const ics=buildIcs();$("sIcsMsg").textContent="Abra o arquivo baixado e confirme \u201cAdicionar\u201d no calendário.";offer("lembretes-ponto.ics",new TextEncoder().encode(ics),"text/calendar")};
 $("tPlantao").onclick=()=>{const [k,rec]=todayRec();rec.type=rec.type==="plantao"?"":"plantao";if(!rec.type)rec.evento="";enqueue(k,[]);save();render();flush();if(rec.type)$("tEvento").focus()};
 $("tEvento").oninput=()=>{const [k,rec]=todayRec();rec.evento=$("tEvento").value.trim();saveSoon(k)};
 $("tMotivo").oninput=()=>{const [k,rec]=todayRec();const i=lastExtra(rec.p);if(i<0)return;const v=$("tMotivo").value.trim();if(v)rec.p[i].motivo=v;else delete rec.p[i].motivo;saveSoon(k)};
@@ -513,7 +553,7 @@ $("bSyncAll").onclick=async()=>{const u=$("sUrl").value.trim();if(!u){$("sSyncMs
   $("sSyncMsg").textContent="Enviando…";await flush();$("sSyncMsg").textContent=syncState==="ok"?"Tudo enviado.":syncState==="senha"?"Senha recusada.":"Não consegui enviar agora. Confira o endereço e a internet."};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
 load();render();flush();
-window.__ponto={calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
+window.__ponto={buildIcs,calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
 })();
 </script>
 
