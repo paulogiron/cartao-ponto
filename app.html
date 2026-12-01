@@ -153,6 +153,7 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
     <option value="falta">Falta (conta horas negativas)</option>
     <option value="folga">Folga / férias / atestado (não conta)</option>
   </select></label>
+  <label class="field">Períodos extras (ex.: 18:40-19:00, 20:00-21:30)<input type="text" id="eExtra" placeholder="18:40-19:00"></label>
   <label class="field">Observações<input type="text" id="eObs" maxlength="120"></label>
   <div class="note" id="eGeo"></div>
   <div class="row" style="justify-content:flex-end">
@@ -221,7 +222,11 @@ function holidays(y){
 }
 
 /* ---------- Cálculo do dia ---------- */
-function worked(p){
+const pname=i=>i<4?NAMES[i]:(i%2===0?"Entrada extra":"Saída extra")+(i>5?" "+((i-4)/2+1|0):"");
+function extraMin(p){let m=0;for(let i=4;i<p.length;i+=2){const a=p[i]&&toMin(p[i].t),b=p[i+1]&&toMin(p[i+1].t);if(a!=null&&b!=null){let d=b-a;if(d<0)d+=1440;m+=d}}return m}
+function extraTxt(p){const o=[];for(let i=4;i<p.length;i+=2)if(p[i])o.push(p[i].t+"–"+(p[i+1]?p[i+1].t:"…"));return o.length?"Extra "+o.join(", "):""}
+function worked(p){return workedBase(p)+extraMin(p)}
+function workedBase(p){
   const t=[0,1,2,3].map(i=>p[i]?toMin(p[i].t):null);
   const span=(a,b)=>{if(a==null||b==null)return 0;let d=b-a;if(d<0)d+=1440;return d};
   if(t[0]!=null&&t[1]==null&&t[2]==null&&t[3]!=null)return span(t[0],t[3]);
@@ -232,7 +237,7 @@ function calc(key){
   const hol=holidays(d.getFullYear())[key];
   const w=worked(p),n=p.filter(Boolean).length,complete=!!(p[3]||(p[1]&&!p[2]));
   const J=S.settings.jornada,SB=S.settings.sabado;
-  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:rec.obs||""};
+  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:[rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
   if(type==="folga"){r.cls="red";return r}
   if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
   if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB);return r}
@@ -269,22 +274,21 @@ function geoText(g){
 function outside(g){return g&&!g.err&&S.settings.work&&dist(S.settings.work,g)>(S.settings.radius||150)}
 
 /* ---------- Registro ---------- */
-function nextIdx(p){for(let i=0;i<4;i++)if(!p[i])return i;return -1}
+function nextIdx(p){for(let i=0;i<4;i++)if(!p[i])return i;return Math.max(4,p.length)}
 let busy=false;
 async function punch(){
   if(busy)return;const now=new Date(),key=ymd(now);
   const rec=S.days[key]||(S.days[key]={p:[]});const i=nextIdx(rec.p);
-  if(i<0){toast("Os 4 registros de hoje já foram feitos. Toque no dia para corrigir.");return}
   busy=true;const b=$("bPunch");b.disabled=true;b.textContent="Obtendo localização…";
   const t=pad(now.getHours())+":"+pad(now.getMinutes());
   const g=await getPos();
   rec.p[i]={t,at:now.toISOString(),geo:g};
   enqueue(key,[{i,p:rec.p[i]}]);
   save();flush();busy=false;b.disabled=false;
-  toast(NAMES[i]+" registrada às "+t+(g.err?" (sem localização)":""));
+  toast(pname(i)+" registrada às "+t+(g.err?" (sem localização)":""));
   render();
 }
-function undo(){const key=ymd(new Date()),rec=S.days[key];if(!rec||!rec.p)return;for(let i=3;i>=0;i--)if(rec.p[i]){const n=NAMES[i];rec.p[i]=null;rec.p.length=i;enqueue(key,[]);save();render();flush();toast(n+" removida");return}toast("Nada para desfazer hoje")}
+function undo(){const key=ymd(new Date()),rec=S.days[key];if(!rec||!rec.p)return;for(let i=rec.p.length-1;i>=0;i--)if(rec.p[i]){const n=pname(i);rec.p[i]=null;rec.p.length=i;enqueue(key,[]);save();render();flush();toast(n+" removida");return}toast("Nada para desfazer hoje")}
 
 /* ---------- Planilha Google ---------- */
 function dayPayload(key){const r=calc(key);const d=r.d;
@@ -296,7 +300,7 @@ function dayPayload(key){const r=calc(key);const d=r.d;
 function enqueue(key,items){const q=S.queue||(S.queue={days:[],punches:[]});if(!q.days.includes(key))q.days.push(key);
   const d=parseYmd(key),data=pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear();
   (items||[]).forEach(({i,p})=>{const g=p.geo||{};const ok=g&&g.lat!=null;
-    q.punches.push({data,registro:NAMES[i],hora:p.t,lat:ok?g.lat:"",lng:ok?g.lng:"",acc:ok?g.acc:"",erro:g.err||"",
+    q.punches.push({data,registro:pname(i),hora:p.t,lat:ok?g.lat:"",lng:ok?g.lng:"",acc:ok?g.acc:"",erro:g.err||"",
       dist:ok&&S.settings.work?Math.round(dist(S.settings.work,g)):"",origem:p.manual?"Editado à mão":"Registro no app"})})}
 let syncing=false,syncState="";
 async function flush(){
@@ -331,11 +335,12 @@ function render(){
   else tags.push('<span class="pill">Dia útil · '+hm(S.settings.jornada)+'</span>');
   if(r.n)tags.push('<span class="pill '+(r.complete?"green":"")+'">Trabalhado '+hm(r.w)+(r.complete?"":" até agora")+'</span>');
   $("todayTags").innerHTML=tags.join("");
-  $("slots").innerHTML=NAMES.map((n,i)=>{const p=rec.p&&rec.p[i];
+  const nSlots=Math.max(4,(rec.p||[]).length+((rec.p||[]).length>4&&(rec.p.length%2)?1:0));
+  $("slots").innerHTML=[...Array(nSlots).keys()].map(i=>{const n=pname(i);const p=rec.p&&rec.p[i];
     const g=p&&p.geo;const gl=g&&!g.err?'<a href="'+mapUrl(g)+'" target="_blank" rel="noopener">'+(outside(g)?'<span class="warn">fora do local</span>':'ver no mapa')+'</a>':(p?'<span class="warn">sem GPS</span>':'');
     return '<div class="slot'+(p?" on":"")+'"><span class="label">'+n+'</span><span class="v">'+(p?esc(p.t):"--:--")+'</span><span class="g">'+gl+'</span></div>'}).join("");
   const i=nextIdx(rec.p||[]);const b=$("bPunch");
-  if(!busy){b.textContent=i<0?"Dia completo":"Registrar "+NAMES[i].toLowerCase();b.disabled=i<0}
+  if(!busy){b.textContent="Registrar "+pname(i).replace(/ \d+$/,"").toLowerCase();b.disabled=false}
   const last=(rec.p||[]).filter(Boolean).pop();
   const ge=$("geo");ge.innerHTML="";ge.append("Último registro: ");const bb=document.createElement("b");bb.textContent=last?geoText(last.geo):"nenhum hoje";ge.append(bb);
   // mês
@@ -358,13 +363,18 @@ $("tb").addEventListener("click",e=>{const tr=e.target.closest("tr[data-k]");if(
   $("dTitle").textContent=parseYmd(editKey).toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"});
   for(let i=0;i<4;i++)$("e"+i).value=rec.p&&rec.p[i]?rec.p[i].t.padStart(5,"0"):"";
   $("eType").value=rec.type||"";$("eObs").value=rec.obs||"";
-  const gl=(rec.p||[]).map((p,i)=>p?NAMES[i]+" "+p.t+": "+geoText(p.geo)+(p.manual?" (editado à mão)":""):null).filter(Boolean);
+  $("eExtra").value=(()=>{const o=[];const p=rec.p||[];for(let i=4;i<p.length;i+=2)if(p[i]&&p[i+1])o.push(p[i].t.padStart(5,"0")+"-"+p[i+1].t.padStart(5,"0"));return o.join(", ")})();
+  const gl=(rec.p||[]).map((p,i)=>p?pname(i)+" "+p.t+": "+geoText(p.geo)+(p.manual?" (editado à mão)":""):null).filter(Boolean);
   $("eGeo").textContent=gl.length?gl.join(" · "):"Sem registros neste dia.";
   $("dDay").showModal()});
 $("dDay").addEventListener("close",()=>{if($("dDay").returnValue!=="ok"||!editKey)return;
   const rec=S.days[editKey]||{p:[]};const old=rec.p||[];const np=[];
   for(let i=0;i<4;i++){const v=$("e"+i).value;if(!v){np[i]=null;continue}const t=String(toMin(v)/60|0)+":"+pad(toMin(v)%60);
     np[i]=old[i]&&old[i].t.padStart(5,"0")===v.padStart(5,"0")?old[i]:{t,at:null,geo:old[i]?old[i].geo:null,manual:true}}
+  const fmt=v=>{const m=toMin(v);return m==null?null:String(m/60|0)+":"+pad(m%60)};
+  ($("eExtra").value.match(/\d{1,2}:\d{2}\s*[-–a]\s*\d{1,2}:\d{2}/g)||[]).forEach(par=>{const [a,b]=par.split(/\s*[-–a]\s*/).map(fmt);
+    [a,b].forEach(t=>{const i=np.length<4?4:np.length;const o=old[i];np[i]=o&&o.t===t?o:{t,at:null,geo:o?o.geo:null,manual:true}})});
+  while(np.length<4)np.push(null);
   rec.p=np;rec.type=$("eType").value;rec.obs=$("eObs").value.trim();S.days[editKey]=rec;
   enqueue(editKey,np.map((p,i)=>p&&p!==old[i]?{i,p}:null).filter(Boolean));save();render();flush();toast("Dia salvo")});
 
@@ -400,7 +410,7 @@ function monthSheet(wb,y,m){
   const heads=["Data","Entrada","Saída Intervalo","Retorno Intervalo","Saída","Total Horas","Horas Extras","Horas Negativas","Sábado","Domingo","Observacoes","Tipo"];
   ws.columns=[14,10,11,11,10,11,11,11,10,10,30,6,3,22,12,4,4].map(w=>({width:w}));
   const h=ws.getRow(1);heads.forEach((t,i)=>{const c=h.getCell(i+1);c.value=t;c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}};c.alignment={horizontal:"center",vertical:"bottom",wrapText:true}});h.height=30;
-  ws.getColumn(12).hidden=true;
+  ws.getColumn(12).hidden=true;ws.getColumn(13).hidden=true;
   // parâmetros
   const P=(addr,v,fmt,lab)=>{const c=ws.getCell(addr);c.value=v;if(fmt)c.numFmt=fmt;if(lab){c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}}}else{c.fill=fill(C.row);c.alignment={horizontal:"right"}}};
   P("N3","Horário Normal",null,1);P("O3",T(S.settings.jornada),"[h]:mm");
@@ -411,7 +421,7 @@ function monthSheet(wb,y,m){
     const incomplete=r.n>0&&!r.complete&&(tipo==="U"||tipo==="P");
     row.getCell(1).value=new Date(Date.UTC(y,m,r.d.getDate()));row.getCell(1).numFmt="dd/mm/yyyy";
     for(let i=0;i<4;i++){const c=row.getCell(2+i);c.value=r.p[i]?T(toMin(r.p[i].t)):null;c.numFmt="h:mm"}
-    const tot=`IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
+    const tot=`M${R}+IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
     const f=(col,formula,res)=>{const c=row.getCell(col);c.value={formula,result:T(res)};c.numFmt="[h]:mm"};
     f(6,tot,r.w);
     f(7,`IF(OR(L${R}="U",L${R}="P"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(L${R}="S",MAX(0,F${R}-$O$4),0))`,r.ext);
@@ -419,7 +429,7 @@ function monthSheet(wb,y,m){
     f(9,`IF(L${R}="S",MIN(F${R},$O$4),0)`,r.sab);
     f(10,`IF(L${R}="D",F${R},0)`,r.dom);
     if(incomplete)row.getCell(8).value={formula:row.getCell(8).value.formula,result:0};
-    row.getCell(11).value=r.obs||(r.type==="plantao"?"Plantão":"");row.getCell(12).value=tipo;
+    row.getCell(11).value=r.obs||(r.type==="plantao"?"Plantão":"");row.getCell(12).value=tipo;row.getCell(13).value=T(extraMin(r.p));row.getCell(13).numFmt="[h]:mm";
     const bg=r.cls==="red"?(r.hol?C.holi:C.red):r.cls==="orange"?C.orange:C.row;
     for(let c=1;c<=11;c++){const cell=row.getCell(c);cell.fill=fill(bg);cell.border={top:{style:"thin",color:{argb:C.white}}};if(c===1)cell.font={bold:true}}
     if(r.ext>0)row.getCell(7).fill=fill(C.green);
@@ -444,7 +454,7 @@ function geoSheet(wb,months){
   const ws=wb.addWorksheet("Localizações");ws.columns=[12,18,8,12,12,11,14,28,14].map(w=>({width:w}));
   const h=ws.addRow(["Data","Registro","Hora","Latitude","Longitude","Precisão (m)","Distância do local (m)","Mapa","Origem"]);h.eachCell(c=>{c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}}});
   months.forEach(rows=>rows.forEach(r=>r.p.forEach((p,i)=>{if(!p)return;const g=p.geo;const ok=g&&!g.err;
-    const row=ws.addRow([new Date(Date.UTC(r.d.getFullYear(),r.d.getMonth(),r.d.getDate())),NAMES[i],T(toMin(p.t)),ok?g.lat:null,ok?g.lng:null,ok?g.acc:null,ok&&S.settings.work?Math.round(dist(S.settings.work,g)):null,ok?{text:"Abrir no mapa",hyperlink:mapUrl(g)}:(g&&g.err)||"sem localização",p.manual?"Editado à mão":"Registro no app"]);
+    const row=ws.addRow([new Date(Date.UTC(r.d.getFullYear(),r.d.getMonth(),r.d.getDate())),pname(i),T(toMin(p.t)),ok?g.lat:null,ok?g.lng:null,ok?g.acc:null,ok&&S.settings.work?Math.round(dist(S.settings.work,g)):null,ok?{text:"Abrir no mapa",hyperlink:mapUrl(g)}:(g&&g.err)||"sem localização",p.manual?"Editado à mão":"Registro no app"]);
     row.getCell(1).numFmt="dd/mm/yyyy";row.getCell(3).numFmt="h:mm";if(ok)row.getCell(8).font={color:{argb:"FF1155CC"},underline:true}})));
 }
 async function exportX(year){
