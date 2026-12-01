@@ -99,6 +99,10 @@ dialog::backdrop{background:rgba(10,20,35,.45)}
 details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:18px}
 .note{font-size:13px;color:var(--muted)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;font-size:14px;z-index:50;max-width:90vw}
+.today-extra{display:flex;flex-direction:column;gap:8px}
+.today-extra .row input{flex:1 1 180px}
+.btn.toggle[aria-pressed="true"]{background:var(--orange);border-color:var(--orange);color:#1b1300}
+textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-height:64px;resize:vertical}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 @media (prefers-reduced-motion:no-preference){.btn.primary:active{transform:scale(.98)}}
@@ -120,6 +124,13 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
     <div class="row" style="justify-content:space-between">
       <span class="geo" id="geo">Localização: aguardando o primeiro registro</span>
       <button class="btn small" id="bUndo">Desfazer último</button>
+    </div>
+    <div class="today-extra">
+      <div class="row">
+        <button class="btn small toggle" type="button" id="tPlantao" aria-pressed="false">Plantão hoje</button>
+        <input type="text" id="tEvento" placeholder="Nome do evento do plantão" maxlength="80" hidden>
+      </div>
+      <label class="field" id="tMotivoBox" hidden><span id="tMotivoLbl">Motivo da hora extra</span><input type="text" id="tMotivo" placeholder="Ex.: chamado urgente no cliente" maxlength="120"></label>
     </div>
     <span class="geo" id="sync"></span>
   </section>
@@ -163,7 +174,8 @@ details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font
     <option value="falta">Falta (conta horas negativas)</option>
     <option value="folga">Folga / férias / atestado (não conta)</option>
   </select></label>
-  <label class="field">Períodos extras (ex.: 18:40-19:00, 20:00-21:30)<input type="text" id="eExtra" placeholder="18:40-19:00"></label>
+  <label class="field" id="eEventoBox">Nome do evento (plantão)<input type="text" id="eEvento" maxlength="80"></label>
+  <label class="field">Períodos extras, um por linha, com o motivo depois do horário<textarea id="eExtra" placeholder="18:40-19:00 Chamado urgente"></textarea></label>
   <label class="field">Observações<input type="text" id="eObs" maxlength="120"></label>
   <div class="note" id="eGeo"></div>
   <div class="row" style="justify-content:flex-end">
@@ -234,7 +246,7 @@ function holidays(y){
 /* ---------- Cálculo do dia ---------- */
 const pname=i=>i<4?NAMES[i]:(i%2===0?"Entrada extra":"Saída extra")+(i>5?" "+((i-4)/2+1|0):"");
 function extraMin(p){let m=0;for(let i=4;i<p.length;i+=2){const a=p[i]&&toMin(p[i].t),b=p[i+1]&&toMin(p[i+1].t);if(a!=null&&b!=null){let d=b-a;if(d<0)d+=1440;m+=d}}return m}
-function extraTxt(p){const o=[];for(let i=4;i<p.length;i+=2)if(p[i])o.push(p[i].t+"–"+(p[i+1]?p[i+1].t:"…"));return o.length?"Extra "+o.join(", "):""}
+function extraTxt(p){const o=[];for(let i=4;i<p.length;i+=2)if(p[i])o.push(p[i].t+"–"+(p[i+1]?p[i+1].t:"…")+(p[i].motivo?" ("+p[i].motivo+")":""));return o.length?"Extra "+o.join(", "):""}
 function worked(p){return workedBase(p)+extraMin(p)}
 function workedBase(p){
   const t=[0,1,2,3].map(i=>p[i]?toMin(p[i].t):null);
@@ -247,7 +259,7 @@ function calc(key){
   const hol=holidays(d.getFullYear())[key];
   const w=worked(p),n=p.filter(Boolean).length,complete=!!(p[3]||(p[1]&&!p[2]));
   const J=S.settings.jornada,SB=S.settings.sabado;
-  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:[rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
+  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:[type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
   if(type==="folga"){r.cls="red";return r}
   if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
   if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB);return r}
@@ -312,6 +324,9 @@ function enqueue(key,items){const q=S.queue||(S.queue={days:[],punches:[]});if(!
   (items||[]).forEach(({i,p})=>{const g=p.geo||{};const ok=g&&g.lat!=null;
     q.punches.push({data,registro:pname(i),hora:p.t,lat:ok?g.lat:"",lng:ok?g.lng:"",acc:ok?g.acc:"",erro:g.err||"",
       dist:ok&&S.settings.work?Math.round(dist(S.settings.work,g)):"",origem:p.manual?"Editado à mão":"Registro no app"})})}
+function lastExtra(p){let r=-1;for(let i=4;i<p.length;i+=2)if(p[i])r=i;return r}
+function todayRec(){const k=ymd(new Date());return [k,S.days[k]||(S.days[k]={p:[]})]}
+let tmr;function saveSoon(k){clearTimeout(tmr);tmr=setTimeout(()=>{enqueue(k,[]);save();render();flush()},900)}
 let syncing=false,syncState="";
 async function flush(){
   const s=S.settings,q=S.queue;if(!s.syncUrl||!q||(!q.days.length&&!q.punches.length)||syncing){renderSync();return}
@@ -351,6 +366,10 @@ function render(){
     return '<div class="slot'+(p?" on":"")+'"><span class="label">'+n+'</span><span class="v">'+(p?esc(p.t):"--:--")+'</span><span class="g">'+gl+'</span></div>'}).join("");
   const i=nextIdx(rec.p||[]);const b=$("bPunch");
   if(!busy){b.textContent="Registrar "+pname(i).replace(/ \d+$/,"").toLowerCase();b.disabled=false}
+  const pl=rec.type==="plantao";$("tPlantao").setAttribute("aria-pressed",pl);$("tEvento").hidden=!pl;
+  if(document.activeElement!==$("tEvento"))$("tEvento").value=rec.evento||"";
+  const ex=lastExtra(rec.p||[]);$("tMotivoBox").hidden=ex<0;
+  if(ex>=0){$("tMotivoLbl").textContent="Motivo da hora extra ("+rec.p[ex].t+(rec.p[ex+1]?"–"+rec.p[ex+1].t:" em diante")+")";if(document.activeElement!==$("tMotivo"))$("tMotivo").value=rec.p[ex].motivo||""}
   const last=(rec.p||[]).filter(Boolean).pop();
   const ge=$("geo");ge.innerHTML="";ge.append("Último registro: ");const bb=document.createElement("b");bb.textContent=last?geoText(last.geo):"nenhum hoje";ge.append(bb);
   // mês
@@ -372,8 +391,8 @@ let editKey=null;
 $("tb").addEventListener("click",e=>{const tr=e.target.closest("tr[data-k]");if(!tr)return;editKey=tr.dataset.k;const rec=S.days[editKey]||{p:[]};
   $("dTitle").textContent=parseYmd(editKey).toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"});
   for(let i=0;i<4;i++)$("e"+i).value=rec.p&&rec.p[i]?rec.p[i].t.padStart(5,"0"):"";
-  $("eType").value=rec.type||"";$("eObs").value=rec.obs||"";
-  $("eExtra").value=(()=>{const o=[];const p=rec.p||[];for(let i=4;i<p.length;i+=2)if(p[i]&&p[i+1])o.push(p[i].t.padStart(5,"0")+"-"+p[i+1].t.padStart(5,"0"));return o.join(", ")})();
+  $("eType").value=rec.type||"";$("eObs").value=rec.obs||"";$("eEvento").value=rec.evento||"";$("eEventoBox").hidden=$("eType").value!=="plantao";
+  $("eExtra").value=(()=>{const o=[];const p=rec.p||[];for(let i=4;i<p.length;i+=2)if(p[i]&&p[i+1])o.push(p[i].t.padStart(5,"0")+"-"+p[i+1].t.padStart(5,"0")+(p[i].motivo?" "+p[i].motivo:""));return o.join("\n")})();
   const gl=(rec.p||[]).map((p,i)=>p?pname(i)+" "+p.t+": "+geoText(p.geo)+(p.manual?" (editado à mão)":""):null).filter(Boolean);
   $("eGeo").textContent=gl.length?gl.join(" · "):"Sem registros neste dia.";
   $("dDay").showModal()});
@@ -382,10 +401,12 @@ $("dDay").addEventListener("close",()=>{if($("dDay").returnValue!=="ok"||!editKe
   for(let i=0;i<4;i++){const v=$("e"+i).value;if(!v){np[i]=null;continue}const t=String(toMin(v)/60|0)+":"+pad(toMin(v)%60);
     np[i]=old[i]&&old[i].t.padStart(5,"0")===v.padStart(5,"0")?old[i]:{t,at:null,geo:old[i]?old[i].geo:null,manual:true}}
   const fmt=v=>{const m=toMin(v);return m==null?null:String(m/60|0)+":"+pad(m%60)};
-  ($("eExtra").value.match(/\d{1,2}:\d{2}\s*[-–a]\s*\d{1,2}:\d{2}/g)||[]).forEach(par=>{const [a,b]=par.split(/\s*[-–a]\s*/).map(fmt);
-    [a,b].forEach(t=>{const i=np.length<4?4:np.length;const o=old[i];np[i]=o&&o.t===t?o:{t,at:null,geo:o?o.geo:null,manual:true}})});
   while(np.length<4)np.push(null);
-  rec.p=np;rec.type=$("eType").value;rec.obs=$("eObs").value.trim();S.days[editKey]=rec;
+  $("eExtra").value.split(/\n|,(?=\s*\d{1,2}:\d{2})/).forEach(line=>{const m=line.match(/(\d{1,2}:\d{2})\s*[-–a]\s*(\d{1,2}:\d{2})\s*(.*)/);if(!m)return;
+    const motivo=m[3].replace(/^[\s(–-]+|[\s)]+$/g,"").trim();
+    [fmt(m[1]),fmt(m[2])].forEach((t,k)=>{const i=np.length;const o=old[i];const n=o&&o.t===t?{...o}:{t,at:null,geo:o?o.geo:null,manual:true};if(k===0){if(motivo)n.motivo=motivo;else delete n.motivo}np[i]=n})});
+  while(np.length<4)np.push(null);
+  rec.p=np;rec.type=$("eType").value;rec.evento=rec.type==="plantao"?$("eEvento").value.trim():"";rec.obs=$("eObs").value.trim();S.days[editKey]=rec;
   enqueue(editKey,np.map((p,i)=>p&&p!==old[i]?{i,p}:null).filter(Boolean));save();render();flush();toast("Dia salvo")});
 
 /* ---------- Ajustes ---------- */
@@ -483,6 +504,10 @@ $("bPrev").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);re
 $("bNext").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
 
+$("tPlantao").onclick=()=>{const [k,rec]=todayRec();rec.type=rec.type==="plantao"?"":"plantao";if(!rec.type)rec.evento="";enqueue(k,[]);save();render();flush();if(rec.type)$("tEvento").focus()};
+$("tEvento").oninput=()=>{const [k,rec]=todayRec();rec.evento=$("tEvento").value.trim();saveSoon(k)};
+$("tMotivo").oninput=()=>{const [k,rec]=todayRec();const i=lastExtra(rec.p);if(i<0)return;const v=$("tMotivo").value.trim();if(v)rec.p[i].motivo=v;else delete rec.p[i].motivo;saveSoon(k)};
+$("eType").onchange=()=>{$("eEventoBox").hidden=$("eType").value!=="plantao"};
 $("bSyncAll").onclick=async()=>{const u=$("sUrl").value.trim();if(!u){$("sSyncMsg").textContent="Cole o endereço primeiro.";return}
   S.settings.syncUrl=u;S.settings.syncToken=$("sTok").value.trim();Object.keys(S.days).sort().forEach(k=>enqueue(k,[]));save();
   $("sSyncMsg").textContent="Enviando…";await flush();$("sSyncMsg").textContent=syncState==="ok"?"Tudo enviado.":syncState==="senha"?"Senha recusada.":"Não consegui enviar agora. Confira o endereço e a internet."};
