@@ -1,0 +1,429 @@
+<title>Cartão Ponto</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: uma coluna estreita tipo cartão de ponto; carimbo do relógio no topo, folha do mês abaixo */
+:root{
+  --bg:#eef2f7; --paper:#ffffff; --ink:#15233a; --muted:#5d6b82; --line:#d5dde9;
+  --head:#3f6fa8; --head-ink:#ffffff; --row:#e3ebf6;
+  --red:#e0483c; --red-soft:#f9d9d6; --orange:#f2a900; --orange-soft:#fdecc4;
+  --green:#2e9e4f; --green-soft:#d4efdc; --neg:#e02020;
+  --accent:#3f6fa8; --accent-ink:#fff;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1620; --paper:#17212e; --ink:#e6edf7; --muted:#97a6bb; --line:#2a3748;
+  --head:#2f5687; --head-ink:#fff; --row:#1c2938;
+  --red:#d4544a; --red-soft:#4a2422; --orange:#e0a01c; --orange-soft:#4a3a14;
+  --green:#3fb565; --green-soft:#1d3a26; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1620; --paper:#17212e; --ink:#e6edf7; --muted:#97a6bb; --line:#2a3748;
+  --head:#2f5687; --head-ink:#fff; --row:#1c2938;
+  --red:#d4544a; --red-soft:#4a2422; --orange:#e0a01c; --orange-soft:#4a3a14;
+  --green:#3fb565; --green-soft:#1d3a26; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+.wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);font-weight:700;margin:0;text-wrap:balance;letter-spacing:.01em}
+h1{font-size:26px} h2{font-size:20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top small{color:var(--muted)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.label{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+/* Relógio */
+.clock{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.clock .t{font-family:var(--f-mono);font-size:44px;font-weight:600;letter-spacing:-.02em;line-height:1}
+.clock .d{font-family:var(--f-display);font-size:18px;color:var(--muted)}
+.clock .d::first-letter,#mTitle::first-letter{text-transform:uppercase}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--row);color:var(--ink)}
+.pill.red{background:var(--red-soft)} .pill.orange{background:var(--orange-soft)} .pill.green{background:var(--green-soft)}
+.slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slot{border:1px dashed var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.slot.on{border-style:solid;border-color:var(--accent)}
+.slot .v{font-family:var(--f-mono);font-size:20px;font-weight:600}
+.slot .g{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .g a{color:var(--accent)}
+@media (max-width:480px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}.clock .t{font-size:38px}}
+.btn{font:600 16px var(--f-body);border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:10px 14px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-size:20px;padding:16px;font-family:var(--f-display);letter-spacing:.03em;text-transform:uppercase}
+.btn.small{font-size:13px;padding:6px 10px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.geo{font-size:13px;color:var(--muted)}
+.geo b{color:var(--ink);font-weight:600}
+.warn{color:var(--neg)}
+/* Resumo */
+.sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sum div{background:var(--row);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.sum .n{font-family:var(--f-mono);font-size:19px;font-weight:600}
+.sum .ok{background:var(--green-soft)} .sum .bad{background:var(--red-soft)}
+@media (max-width:560px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}.sum div:first-child{grid-column:span 2}}
+.year{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.year div{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:4px}
+.year .n{font-family:var(--f-mono);font-size:22px;font-weight:600}
+/* Tabela */
+.tbl{overflow-x:auto;border-radius:8px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+th{background:var(--head);color:var(--head-ink);font-weight:600;padding:6px 4px;font-size:12px;line-height:1.15}
+td{padding:5px 6px;border-top:1px solid var(--bg);text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td:first-child{text-align:left;font-weight:600}
+td.obs{text-align:left;font-family:var(--f-body);white-space:normal;max-width:160px}
+tr.norm td{background:var(--row)} tr.red td{background:var(--red-soft)} tr.orange td{background:var(--orange-soft)}
+tr.today td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+tbody tr{cursor:pointer} tbody tr:hover td{filter:brightness(.97)}
+td.x{background:var(--green)!important;color:#fff} td.ng{background:var(--neg)!important;color:#fff}
+td .pin{color:var(--accent)}
+select,input{font:500 15px var(--f-body);color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:7px 8px;min-width:0}
+input[type=time]{font-family:var(--f-mono)}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:0;width:min(520px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(10,20,35,.45)}
+.dlg{padding:16px;display:flex;flex-direction:column;gap:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 label,.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;font-family:var(--f-display);font-weight:600;font-size:18px}
+.note{font-size:13px;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;font-size:14px;z-index:50;max-width:90vw}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+@media (prefers-reduced-motion:no-preference){.btn.primary:active{transform:scale(.98)}}
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div><h1>Cartão Ponto</h1><small id="sub">Jornada 8:00 · Sábado 4:00</small></div>
+    <div class="row">
+      <button class="btn small" id="bSettings">Ajustes</button>
+    </div>
+  </div>
+
+  <section class="card" aria-label="Registro de hoje">
+    <div class="clock"><span class="t" id="clk">--:--</span><span class="d" id="today"></span></div>
+    <div class="row" id="todayTags"></div>
+    <div class="slots" id="slots"></div>
+    <button class="btn primary" id="bPunch">Registrar entrada</button>
+    <div class="row" style="justify-content:space-between">
+      <span class="geo" id="geo">Localização: aguardando o primeiro registro</span>
+      <button class="btn small" id="bUndo">Desfazer último</button>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Resumo do mês">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button class="btn small" id="bPrev" aria-label="Mês anterior">‹</button>
+        <h2 id="mTitle" style="min-width:150px;text-align:center"></h2>
+        <button class="btn small" id="bNext" aria-label="Próximo mês">›</button>
+      </div>
+      <div class="row">
+        <button class="btn small" id="bXlsxM">Planilha do mês</button>
+        <button class="btn small" id="bXlsxY">Planilha do ano</button>
+      </div>
+    </div>
+    <div class="sum" id="sum"></div>
+    <div class="year" id="year"></div>
+    <div class="legend"><span><i style="background:var(--row)"></i>Dia útil</span><span><i style="background:var(--orange-soft)"></i>Sábado / plantão</span><span><i style="background:var(--red-soft)"></i>Domingo / feriado</span><span><i style="background:var(--green)"></i>Hora extra</span><span><i style="background:var(--neg)"></i>Hora negativa</span></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Data</th><th>Entrada</th><th>Saída<br>Intervalo</th><th>Retorno<br>Intervalo</th><th>Saída</th><th>Total<br>Horas</th><th>Horas<br>Extras</th><th>Horas<br>Negativas</th><th>Sábado</th><th>Domingo</th><th>Observações</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table></div>
+    <p class="note">Toque num dia para corrigir horários, marcar feriado, plantão, falta ou folga, e escrever observações.</p>
+  </section>
+</div>
+
+<dialog id="dDay"><form class="dlg" id="fDay" method="dialog">
+  <h2 id="dTitle"></h2>
+  <div class="grid2">
+    <label>Entrada<input type="time" id="e0"></label>
+    <label>Saída intervalo<input type="time" id="e1"></label>
+    <label>Retorno intervalo<input type="time" id="e2"></label>
+    <label>Saída<input type="time" id="e3"></label>
+  </div>
+  <label class="field">Tipo do dia<select id="eType">
+    <option value="">Automático (pela data)</option>
+    <option value="normal">Dia útil normal</option>
+    <option value="plantao">Plantão</option>
+    <option value="feriado">Feriado</option>
+    <option value="falta">Falta (conta horas negativas)</option>
+    <option value="folga">Folga / férias / atestado (não conta)</option>
+  </select></label>
+  <label class="field">Observações<input type="text" id="eObs" maxlength="120"></label>
+  <div class="note" id="eGeo"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+    <button class="btn primary" style="font-size:16px;padding:10px 18px" value="ok" id="eSave">Salvar</button>
+  </div>
+</form></dialog>
+
+<dialog id="dSet"><form class="dlg" id="fSet" method="dialog">
+  <h2>Ajustes</h2>
+  <div class="grid2">
+    <label>Jornada diária (h:mm)<input type="time" id="sJor"></label>
+    <label>Jornada de sábado (h:mm)<input type="time" id="sSab"></label>
+  </div>
+  <div class="field">Local de trabalho
+    <span class="note" id="sWork">Não definido. Com ele salvo, cada registro mostra a distância até o local.</span>
+    <div class="row"><button class="btn small" type="button" id="sWorkSet">Usar minha localização atual</button><label class="row" style="gap:6px">Raio (m)<input type="number" id="sRad" min="20" step="10" style="width:90px"></label></div>
+  </div>
+  <label class="field">Feriados municipais/estaduais (dd/mm, separados por vírgula)<input type="text" id="sFer" placeholder="25/01, 09/07"></label>
+  <label class="field">Horas extras já pagas no ano (h:mm)<input type="text" id="sPagas" placeholder="0:00"></label>
+  <div class="field">Backup dos dados
+    <div class="row"><button class="btn small" type="button" id="bBackup">Baixar backup (.json)</button><label class="btn small">Restaurar backup<input type="file" id="fRestore" accept=".json,application/json" hidden></label></div>
+  </div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+    <button class="btn primary" style="font-size:16px;padding:10px 18px" value="ok">Salvar</button>
+  </div>
+</form></dialog>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+"use strict";
+const KEY="cartao-ponto-v1";
+const NAMES=["Entrada","Saída intervalo","Retorno intervalo","Saída"];
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parseYmd=s=>{const[a,b,c]=s.split("-").map(Number);return new Date(a,b-1,c)};
+const hm=m=>{if(m==null)return"";const s=m<0?"-":"";m=Math.abs(Math.round(m));return s+Math.floor(m/60)+":"+pad(m%60)};
+const toMin=s=>{if(!s)return null;const p=String(s).split(":");if(p.length<2)return null;const h=+p[0],mi=+p[1];return isNaN(h)||isNaN(mi)?null:h*60+mi};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:""},pagas:{}};
+function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);S={...S,...o,settings:{...S.settings,...(o.settings||{})}}}}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast("Não consegui salvar neste navegador. Baixe um backup.");return false}}
+function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3200)}
+
+/* ---------- Feriados ---------- */
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,da)}
+const hcache={};
+function holidays(y){
+  if(hcache[y])return hcache[y];
+  const H={};const add=(d,n)=>H[ymd(d)]=n;const E=easter(y);const off=k=>new Date(E.getFullYear(),E.getMonth(),E.getDate()+k);
+  [[0,1,"Confraternização Universal"],[3,21,"Tiradentes"],[4,1,"Dia do Trabalho"],[8,7,"Independência"],[9,12,"N. Sra. Aparecida"],[10,2,"Finados"],[10,15,"Proclamação da República"],[10,20,"Consciência Negra"],[11,25,"Natal"]].forEach(([m,d,n])=>add(new Date(y,m,d),n));
+  add(off(-48),"Carnaval");add(off(-47),"Carnaval");add(off(-2),"Sexta-feira Santa");add(off(60),"Corpus Christi");
+  String(S.settings.feriados||"").split(/[,;\s]+/).forEach(s=>{const m=s.match(/^(\d{1,2})\/(\d{1,2})$/);if(m)add(new Date(y,+m[2]-1,+m[1]),"Feriado local")});
+  return hcache[y]=H;
+}
+
+/* ---------- Cálculo do dia ---------- */
+function worked(p){
+  const t=[0,1,2,3].map(i=>p[i]?toMin(p[i].t):null);
+  const span=(a,b)=>{if(a==null||b==null)return 0;let d=b-a;if(d<0)d+=1440;return d};
+  if(t[0]!=null&&t[1]==null&&t[2]==null&&t[3]!=null)return span(t[0],t[3]);
+  return span(t[0],t[1])+span(t[2],t[3]);
+}
+function calc(key){
+  const d=parseYmd(key),dow=d.getDay(),rec=S.days[key]||{},p=rec.p||[],type=rec.type||"";
+  const hol=holidays(d.getFullYear())[key];
+  const w=worked(p),n=p.filter(Boolean).length,complete=!!(p[3]||(p[1]&&!p[2]));
+  const J=S.settings.jornada,SB=S.settings.sabado;
+  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:rec.obs||""};
+  if(type==="folga"){r.cls="red";return r}
+  if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
+  if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB);return r}
+  if(type==="plantao")r.cls="orange";
+  if(type==="falta"){r.neg=Math.max(0,J-w);return r}
+  if(n===0)return r;
+  if(!complete&&key===ymd(new Date()))return r; // dia em andamento
+  r.ext=Math.max(0,w-J);r.neg=Math.max(0,J-w);
+  return r;
+}
+function monthRows(y,m){const out=[];const last=new Date(y,m+1,0).getDate();for(let i=1;i<=last;i++)out.push(calc(ymd(new Date(y,m,i))));return out}
+function totals(rows){return rows.reduce((a,r)=>({ext:a.ext+r.ext,neg:a.neg+r.neg,sab:a.sab+r.sab,dom:a.dom+r.dom,w:a.w+r.w}),{ext:0,neg:0,sab:0,dom:0,w:0})}
+function yearSaldo(y,uptoM){let s=0;for(let m=0;m<=uptoM;m++){const t=totals(monthRows(y,m));s+=t.ext-t.neg}return s}
+
+/* ---------- Localização ---------- */
+function dist(a,b){const R=6371000,r=x=>x*Math.PI/180;const dLa=r(b.lat-a.lat),dLo=r(b.lng-a.lng);const h=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function getPos(){return new Promise(res=>{
+  if(!("geolocation" in navigator))return res({err:"Este navegador não fornece localização"});
+  let done=false;const fin=v=>{if(!done){done=true;res(v)}};
+  setTimeout(()=>fin({err:"Localização demorou demais"}),20000);
+  try{navigator.geolocation.getCurrentPosition(
+    p=>fin({lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)}),
+    e=>fin({err:e.code===1?"Permissão de localização negada":"Localização indisponível"}),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:0})}catch(e){fin({err:"Localização bloqueada nesta página"})}
+})}
+const mapUrl=g=>"https://www.google.com/maps?q="+g.lat+","+g.lng;
+function geoText(g){
+  if(!g)return"sem localização";
+  if(g.err)return g.err;
+  let s=g.lat.toFixed(5)+", "+g.lng.toFixed(5)+" (±"+g.acc+" m)";
+  if(S.settings.work){const d=Math.round(dist(S.settings.work,g));s+=" · "+(d<1000?d+" m":(d/1000).toFixed(1)+" km")+" do local"}
+  return s;
+}
+function outside(g){return g&&!g.err&&S.settings.work&&dist(S.settings.work,g)>(S.settings.radius||150)}
+
+/* ---------- Registro ---------- */
+function nextIdx(p){for(let i=0;i<4;i++)if(!p[i])return i;return -1}
+let busy=false;
+async function punch(){
+  if(busy)return;const now=new Date(),key=ymd(now);
+  const rec=S.days[key]||(S.days[key]={p:[]});const i=nextIdx(rec.p);
+  if(i<0){toast("Os 4 registros de hoje já foram feitos. Toque no dia para corrigir.");return}
+  busy=true;const b=$("bPunch");b.disabled=true;b.textContent="Obtendo localização…";
+  const t=pad(now.getHours())+":"+pad(now.getMinutes());
+  const g=await getPos();
+  rec.p[i]={t,at:now.toISOString(),geo:g};
+  save();busy=false;b.disabled=false;
+  toast(NAMES[i]+" registrada às "+t+(g.err?" (sem localização)":""));
+  render();
+}
+function undo(){const key=ymd(new Date()),rec=S.days[key];if(!rec||!rec.p)return;for(let i=3;i>=0;i--)if(rec.p[i]){const n=NAMES[i];rec.p[i]=null;rec.p.length=i;save();render();toast(n+" removida");return}toast("Nada para desfazer hoje")}
+
+/* ---------- Render ---------- */
+let view=new Date();view=new Date(view.getFullYear(),view.getMonth(),1);
+const DOW=["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+function render(){
+  const now=new Date(),key=ymd(now),r=calc(key),rec=S.days[key]||{p:[]};
+  $("sub").textContent="Jornada "+hm(S.settings.jornada)+" · Sábado "+hm(S.settings.sabado);
+  $("today").textContent=now.toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"});
+  const tags=[];
+  if(r.hol)tags.push('<span class="pill red">'+esc(r.hol)+'</span>');
+  else if(r.dow===0)tags.push('<span class="pill red">Domingo · conta na coluna Domingo</span>');
+  else if(r.dow===6)tags.push('<span class="pill orange">Sábado · '+hm(S.settings.sabado)+' normais</span>');
+  else tags.push('<span class="pill">Dia útil · '+hm(S.settings.jornada)+'</span>');
+  if(r.n)tags.push('<span class="pill '+(r.complete?"green":"")+'">Trabalhado '+hm(r.w)+(r.complete?"":" até agora")+'</span>');
+  $("todayTags").innerHTML=tags.join("");
+  $("slots").innerHTML=NAMES.map((n,i)=>{const p=rec.p&&rec.p[i];
+    const g=p&&p.geo;const gl=g&&!g.err?'<a href="'+mapUrl(g)+'" target="_blank" rel="noopener">'+(outside(g)?'<span class="warn">fora do local</span>':'ver no mapa')+'</a>':(p?'<span class="warn">sem GPS</span>':'');
+    return '<div class="slot'+(p?" on":"")+'"><span class="label">'+n+'</span><span class="v">'+(p?esc(p.t):"--:--")+'</span><span class="g">'+gl+'</span></div>'}).join("");
+  const i=nextIdx(rec.p||[]);const b=$("bPunch");
+  if(!busy){b.textContent=i<0?"Dia completo":"Registrar "+NAMES[i].toLowerCase();b.disabled=i<0}
+  const last=(rec.p||[]).filter(Boolean).pop();
+  const ge=$("geo");ge.innerHTML="";ge.append("Último registro: ");const bb=document.createElement("b");bb.textContent=last?geoText(last.geo):"nenhum hoje";ge.append(bb);
+  // mês
+  const y=view.getFullYear(),m=view.getMonth();
+  $("mTitle").textContent=view.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const rows=monthRows(y,m),T=totals(rows),sub=T.ext-T.neg;
+  $("sum").innerHTML=[["Sub-total (saldo)",hm(sub),sub>=0?"ok":"bad"],["Horas extras",hm(T.ext),""],["Horas negativas",hm(T.neg),""],["Sábado",hm(T.sab),""],["Domingo",hm(T.dom),""]].map(([l,v,c])=>'<div class="'+c+'"><span class="label">'+l+'</span><span class="n">'+v+'</span></div>').join("");
+  const ys=yearSaldo(y,y===now.getFullYear()?Math.max(m,now.getMonth()):11),pg=S.pagas[y]||0;
+  $("year").innerHTML='<div><span class="label">Total de horas extras a receber do ano</span><span class="n">'+hm(ys-pg)+'</span><span class="note">Saldo de '+y+' '+hm(ys)+' menos pagas</span></div><div><span class="label">Horas extras pagas do ano</span><span class="n">'+hm(pg)+'</span><span class="note">Ajuste em Ajustes</span></div>';
+  $("tb").innerHTML=rows.map(r=>{const t=i=>r.p[i]?esc(r.p[i].t):"";const pin=r.p.some(x=>x&&x.geo&&!x.geo.err)?' <span class="pin" title="Com localização">•</span>':"";
+    const z=v=>hm(v)||"0:00";
+    return '<tr class="'+r.cls+(r.key===key?" today":"")+'" data-k="'+r.key+'"><td>'+pad(r.d.getDate())+"/"+pad(m+1)+" "+DOW[r.dow]+pin+'</td><td>'+t(0)+'</td><td>'+t(1)+'</td><td>'+t(2)+'</td><td>'+t(3)+'</td><td>'+z(r.w)+'</td><td'+(r.ext>0?' class="x"':"")+'>'+z(r.ext)+'</td><td'+(r.neg>0?' class="ng"':"")+'>'+z(r.neg)+'</td><td>'+z(r.sab)+'</td><td>'+z(r.dom)+'</td><td class="obs">'+esc(r.obs)+(r.type==="plantao"&&!r.obs?"Plantão":"")+'</td></tr>'}).join("");
+}
+setInterval(()=>{const n=new Date();$("clk").textContent=pad(n.getHours())+":"+pad(n.getMinutes())+":"+pad(n.getSeconds())},1000);
+$("clk").textContent=new Date().toLocaleTimeString("pt-BR");
+
+/* ---------- Edição do dia ---------- */
+let editKey=null;
+$("tb").addEventListener("click",e=>{const tr=e.target.closest("tr[data-k]");if(!tr)return;editKey=tr.dataset.k;const rec=S.days[editKey]||{p:[]};
+  $("dTitle").textContent=parseYmd(editKey).toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric"});
+  for(let i=0;i<4;i++)$("e"+i).value=rec.p&&rec.p[i]?rec.p[i].t.padStart(5,"0"):"";
+  $("eType").value=rec.type||"";$("eObs").value=rec.obs||"";
+  const gl=(rec.p||[]).map((p,i)=>p?NAMES[i]+" "+p.t+": "+geoText(p.geo)+(p.manual?" (editado à mão)":""):null).filter(Boolean);
+  $("eGeo").textContent=gl.length?gl.join(" · "):"Sem registros neste dia.";
+  $("dDay").showModal()});
+$("dDay").addEventListener("close",()=>{if($("dDay").returnValue!=="ok"||!editKey)return;
+  const rec=S.days[editKey]||{p:[]};const old=rec.p||[];const np=[];
+  for(let i=0;i<4;i++){const v=$("e"+i).value;if(!v){np[i]=null;continue}const t=String(toMin(v)/60|0)+":"+pad(toMin(v)%60);
+    np[i]=old[i]&&old[i].t.padStart(5,"0")===v.padStart(5,"0")?old[i]:{t,at:null,geo:old[i]?old[i].geo:null,manual:true}}
+  rec.p=np;rec.type=$("eType").value;rec.obs=$("eObs").value.trim();S.days[editKey]=rec;save();render();toast("Dia salvo")});
+
+/* ---------- Ajustes ---------- */
+const hhmm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
+  $("sWork").textContent=s.work?"Salvo: "+s.work.lat.toFixed(5)+", "+s.work.lng.toFixed(5):"Não definido. Com ele salvo, cada registro mostra a distância até o local.";$("dSet").showModal()};
+let pendingWork=undefined;
+$("sWorkSet").onclick=async()=>{$("sWork").textContent="Obtendo localização…";const g=await getPos();if(g.err){$("sWork").textContent=g.err;return}pendingWork={lat:g.lat,lng:g.lng};$("sWork").textContent="Novo local: "+g.lat.toFixed(5)+", "+g.lng.toFixed(5)+" (±"+g.acc+" m). Salve para confirmar."};
+$("dSet").addEventListener("close",()=>{if($("dSet").returnValue!=="ok"){pendingWork=undefined;return}const s=S.settings;
+  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();
+  if(pendingWork!==undefined)s.work=pendingWork;pendingWork=undefined;
+  const pg=toMin($("sPagas").value);S.pagas[view.getFullYear()]=pg||0;for(const k in hcache)delete hcache[k];save();render();toast("Ajustes salvos")});
+
+/* ---------- Downloads ---------- */
+async function offer(filename,data,mime){
+  try{const c=window.claude&&window.claude.use?await window.claude.use("downloads"):null;
+    if(c){try{await c.save({filename,data});toast("Arquivo pronto: "+filename)}catch(e){toast(e&&e.code==="declined"?"Download cancelado":"Não foi possível salvar o arquivo aqui")}return}}catch(e){}
+  const url=URL.createObjectURL(new Blob([data],{type:mime}));const a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);toast("Arquivo baixado: "+filename);
+}
+$("bBackup").onclick=()=>offer("cartao-ponto-backup-"+ymd(new Date())+".json",new TextEncoder().encode(JSON.stringify(S,null,1)),"application/json");
+$("fRestore").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!o.days)throw 0;S={...S,...o,settings:{...S.settings,...o.settings}};save();render();toast("Backup restaurado");$("dSet").close()}catch(x){toast("Arquivo de backup inválido")}};
+
+/* ---------- Excel ---------- */
+let exLoad=null;
+function loadExcel(){if(window.ExcelJS)return Promise.resolve();return exLoad||(exLoad=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";s.onload=ok;s.onerror=()=>{exLoad=null;no()};document.head.appendChild(s)}))}
+const MES=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+const C={head:"FF4F81BD",row:"FFDCE6F1",red:"FFE8473B",holi:"FFFF0000",orange:"FFFFC000",green:"FF34A853",neg:"FFFF0000",mint:"FFB7E1CD",white:"FFFFFFFF"};
+const fill=c=>({type:"pattern",pattern:"solid",fgColor:{argb:c}});
+const T=m=>m==null?null:m/1440;
+function monthSheet(wb,y,m){
+  const ws=wb.addWorksheet(MES[m]+"-"+y,{views:[{state:"frozen",ySplit:1}]});
+  const heads=["Data","Entrada","Saída Intervalo","Retorno Intervalo","Saída","Total Horas","Horas Extras","Horas Negativas","Sábado","Domingo","Observacoes","Tipo"];
+  ws.columns=[14,10,11,11,10,11,11,11,10,10,30,6,3,22,12,4,4].map(w=>({width:w}));
+  const h=ws.getRow(1);heads.forEach((t,i)=>{const c=h.getCell(i+1);c.value=t;c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}};c.alignment={horizontal:"center",vertical:"bottom",wrapText:true}});h.height=30;
+  ws.getColumn(12).hidden=true;
+  // parâmetros
+  const P=(addr,v,fmt,lab)=>{const c=ws.getCell(addr);c.value=v;if(fmt)c.numFmt=fmt;if(lab){c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}}}else{c.fill=fill(C.row);c.alignment={horizontal:"right"}}};
+  P("N3","Horário Normal",null,1);P("O3",T(S.settings.jornada),"[h]:mm");
+  P("N4","Sábado",null,1);P("O4",T(S.settings.sabado),"[h]:mm");
+  const rows=monthRows(y,m),n=rows.length;
+  rows.forEach((r,ix)=>{const R=ix+2,row=ws.getRow(R);
+    const tipo=r.type==="folga"?"F":r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
+    const incomplete=r.n>0&&!r.complete&&(tipo==="U"||tipo==="P");
+    row.getCell(1).value=new Date(Date.UTC(y,m,r.d.getDate()));row.getCell(1).numFmt="dd/mm/yyyy";
+    for(let i=0;i<4;i++){const c=row.getCell(2+i);c.value=r.p[i]?T(toMin(r.p[i].t)):null;c.numFmt="h:mm"}
+    const tot=`IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
+    const f=(col,formula,res)=>{const c=row.getCell(col);c.value={formula,result:T(res)};c.numFmt="[h]:mm"};
+    f(6,tot,r.w);
+    f(7,`IF(OR(L${R}="U",L${R}="P"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(L${R}="S",MAX(0,F${R}-$O$4),0))`,r.ext);
+    f(8,`IF(L${R}="X",MAX(0,$O$3-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,E${R}<>""),MAX(0,$O$3-F${R}),0))`,r.neg);
+    f(9,`IF(L${R}="S",MIN(F${R},$O$4),0)`,r.sab);
+    f(10,`IF(L${R}="D",F${R},0)`,r.dom);
+    if(incomplete)row.getCell(8).value={formula:row.getCell(8).value.formula,result:0};
+    row.getCell(11).value=r.obs||(r.type==="plantao"?"Plantão":"");row.getCell(12).value=tipo;
+    const bg=r.cls==="red"?(r.hol?C.holi:C.red):r.cls==="orange"?C.orange:C.row;
+    for(let c=1;c<=11;c++){const cell=row.getCell(c);cell.fill=fill(bg);cell.border={top:{style:"thin",color:{argb:C.white}}};if(c===1)cell.font={bold:true}}
+    if(r.ext>0)row.getCell(7).fill=fill(C.green);
+    if(r.neg>0)row.getCell(8).fill=fill(C.neg);
+  });
+  const L=n+1;
+  const S2=(lab,addr,formula,res,fmt,bg)=>{const r=+addr.slice(1);P("N"+r,lab,null,1);const c=ws.getCell(addr);c.value={formula,result:res};c.numFmt=fmt||"[h]:mm";c.fill=fill(bg||C.row);c.alignment={horizontal:"right"}};
+  const Tt=totals(rows),subm=Tt.ext-Tt.neg;
+  S2("Horas Extras","O6",`SUM(G2:G${L})`,T(Tt.ext));
+  S2("Horas Negativas","O7",`SUM(H2:H${L})`,T(Tt.neg));
+  S2("Sub-Total","O8",`IF(O6-O7<0,"-","")&TEXT(ABS(O6-O7),"[h]:mm")`,hm(subm),"@",subm>=0?C.green:C.neg);
+  S2("Sábado","O9",`SUM(I2:I${L})`,T(Tt.sab));
+  S2("Domingo","O10",`SUM(J2:J${L})`,T(Tt.dom));
+  const big=(r1,r2,title,val)=>{ws.mergeCells(`N${r1}:O${r1}`);const a=ws.getCell(`N${r1}`);a.value=title;a.fill=fill(C.head);a.font={bold:true,size:13,color:{argb:C.white}};a.alignment={horizontal:"center",vertical:"middle",wrapText:true};ws.getRow(r1).height=36;
+    ws.mergeCells(`N${r1+1}:O${r2}`);const b=ws.getCell(`N${r1+1}`);b.value=val;b.fill=fill(C.mint);b.font={bold:true,size:14};b.alignment={horizontal:"center",vertical:"middle"}};
+  const ys=yearSaldo(y,m),pg=S.pagas[y]||0;
+  big(12,15,"Total de horas extras a receber do ano",hm(ys-pg));
+  big(17,20,"Total de horas extras pagas do ano",hm(pg));
+  return rows;
+}
+function geoSheet(wb,months){
+  const ws=wb.addWorksheet("Localizações");ws.columns=[12,18,8,12,12,11,14,28,14].map(w=>({width:w}));
+  const h=ws.addRow(["Data","Registro","Hora","Latitude","Longitude","Precisão (m)","Distância do local (m)","Mapa","Origem"]);h.eachCell(c=>{c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}}});
+  months.forEach(rows=>rows.forEach(r=>r.p.forEach((p,i)=>{if(!p)return;const g=p.geo;const ok=g&&!g.err;
+    const row=ws.addRow([new Date(Date.UTC(r.d.getFullYear(),r.d.getMonth(),r.d.getDate())),NAMES[i],T(toMin(p.t)),ok?g.lat:null,ok?g.lng:null,ok?g.acc:null,ok&&S.settings.work?Math.round(dist(S.settings.work,g)):null,ok?{text:"Abrir no mapa",hyperlink:mapUrl(g)}:(g&&g.err)||"sem localização",p.manual?"Editado à mão":"Registro no app"]);
+    row.getCell(1).numFmt="dd/mm/yyyy";row.getCell(3).numFmt="h:mm";if(ok)row.getCell(8).font={color:{argb:"FF1155CC"},underline:true}})));
+}
+async function exportX(year){
+  toast("Gerando planilha…");
+  try{await loadExcel()}catch(e){toast("Sem internet para gerar a planilha agora. Tente de novo conectado.");return}
+  const wb=new ExcelJS.Workbook();wb.creator="Cartão Ponto";const y=view.getFullYear(),now=new Date();
+  const ms=year?[...Array(y===now.getFullYear()?now.getMonth()+1:12).keys()]:[view.getMonth()];
+  const all=ms.map(m=>monthSheet(wb,y,m));geoSheet(wb,all);
+  const buf=await wb.xlsx.writeBuffer();
+  const name=year?`ponto-${y}.xlsx`:`ponto-${MES[view.getMonth()].toLowerCase()}-${y}.xlsx`;
+  await offer(name,new Uint8Array(buf),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+$("bXlsxM").onclick=()=>exportX(false);$("bXlsxY").onclick=()=>exportX(true);
+$("bPunch").onclick=punch;$("bUndo").onclick=undo;
+$("bPrev").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);render()};
+$("bNext").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
+
+load();render();
+window.__ponto={calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
+})();
+</script>
