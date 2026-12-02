@@ -94,7 +94,8 @@ function abaMes_(ss, ano, mes) {
   const L = n + 1;
   const tot = [['Horas Extras', `=SUM(H2:H${L})`], ['Horas Negativas', `=SUM(I2:I${L})`],
     ['Sub-Total', '=IF(R3-R4<0,"-","")&TEXT(ABS(R3-R4),"[h]:mm")'], ['Sábado', `=SUM(J2:J${L})`], ['Domingo', `=SUM(K2:K${L})`]];
-  sh.getRange(3, 17, 5, 2).setValues(tot);
+  sh.getRange(3, 17, 5, 1).setValues(tot.map(t => [t[0]]));
+  sh.getRange(3, 18, 5, 1).setNumberFormat('[h]:mm').setFormulas(tot.map(t => [t[1]]));
   sh.getRange(3, 17, 5, 1).setBackground(AZUL).setFontColor('#ffffff').setFontWeight('bold');
   sh.getRange(3, 18, 5, 1).setBackground(LINHA).setNumberFormat('[h]:mm').setHorizontalAlignment('right');
   sh.getRange(5, 18).setBackground('#34a853').setFontColor('#ffffff').setFontWeight('bold');
@@ -123,6 +124,7 @@ function resumo_(ss) {
   let sh = ss.getSheetByName(ABA_RESUMO);
   if (!sh) { sh = ss.insertSheet(ABA_RESUMO, 0); }
   sh.clear();
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearFormat();
   cabecalho_(sh, CAB_RESUMO);
   sh.getRange(1, 1, 1, CAB_RESUMO.length).setValues([CAB_RESUMO]).setFontWeight('bold')
     .setBackground(AZUL).setFontColor('#ffffff').setWrap(true);
@@ -136,7 +138,9 @@ function resumo_(ss) {
       `=COUNTIF(${q}L2:L32,"Férias*")`, `=COUNTIF(${q}L2:L32,"Folga*")`, `=COUNTIF(${q}L2:L32,"Consulta médica*")`, `=COUNTIF(${q}L2:L32,"Falta*")`];
   });
   if (linhas.length) {
-    sh.getRange(2, 1, linhas.length, CAB_RESUMO.length).setValues(linhas).setBackground(LINHA);
+    sh.getRange(2, 1, linhas.length, 1).setNumberFormat('@').setValues(linhas.map(l => [l[0]]));
+    sh.getRange(2, 2, linhas.length, CAB_RESUMO.length - 1).setNumberFormat('0').setFormulas(linhas.map(l => l.slice(1)));
+    sh.getRange(2, 1, linhas.length, CAB_RESUMO.length).setBackground(LINHA);
     sh.getRange(2, 2, linhas.length, 2).setNumberFormat('[h]:mm');
     sh.getRange(2, 5, linhas.length, 2).setNumberFormat('[h]:mm');
     sh.getRange(2, 7, linhas.length, 1).setFontWeight('bold');
