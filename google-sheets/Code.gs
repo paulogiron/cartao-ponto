@@ -100,7 +100,7 @@ function totais_(sh) {
   const n = sh.getLastRow() - 1;
   const L = Math.max(n + 1, 2);
   const tot = [['Horas Extras', `=SUM(H2:H${L})`], ['Horas Negativas', `=SUM(I2:I${L})`],
-    ['Sub-Total', '=IF(R3-R4<0,"-","")&TEXT(ABS(R3-R4),"[h]:mm")'], ['Sábado', `=SUM(J2:J${L})`], ['Domingo', `=SUM(K2:K${L})`]];
+    ['Sub-Total', '=R3-R4'], ['Sábado', `=SUM(J2:J${L})`], ['Domingo', `=SUM(K2:K${L})`]];
   sh.getRange(3, 17, 5, 1).setValues(tot.map(t => [t[0]]));
   sh.getRange(3, 18, 5, 1).setNumberFormat('[h]:mm').setFormulas(tot.map(t => [t[1]]));
   sh.getRange(3, 17, 5, 1).setBackground(AZUL).setFontColor('#ffffff').setFontWeight('bold');
@@ -139,16 +139,18 @@ function resumo_(ss) {
     const r = i + 2, q = "'" + n + "'!";
     const ano = n.slice(0, 4);
     const primeira = meses.findIndex(x => x.slice(0, 4) === ano) + 2;
-    return [n, `=${q}R3`, `=${q}R4`, `=IF(B${r}-C${r}<0,"-","")&TEXT(ABS(B${r}-C${r}),"[h]:mm")`, `=${q}R6`, `=${q}R7`,
-      `=IF(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})<0,"-","")&TEXT(ABS(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})),"[h]:mm")`,
-      `=COUNTIF(${q}L2:L32,"Férias*")`, `=COUNTIF(${q}L2:L32,"Folga*")`, `=COUNTIF(${q}L2:L32,"Consulta médica*")`, `=COUNTIF(${q}L2:L32,"Falta*")`];
+    // Fórmulas sem vírgula nem ponto e vírgula: funcionam com a planilha em português ou em inglês.
+    const obs = ss.getSheetByName(n).getRange(2, 12, 31, 1).getDisplayValues().map(v => String(v[0]));
+    const conta = pre => obs.filter(o => o.indexOf(pre) === 0).length;
+    return [n, `=${q}R3`, `=${q}R4`, `=B${r}-C${r}`, `=${q}R6`, `=${q}R7`,
+      `=SUM(B$${primeira}:B${r})-SUM(C$${primeira}:C${r})`,
+      conta('Férias'), conta('Folga'), conta('Consulta médica'), conta('Falta')];
   });
   if (linhas.length) {
     sh.getRange(2, 1, linhas.length, 1).setNumberFormat('@').setValues(linhas.map(l => [l[0]]));
-    sh.getRange(2, 2, linhas.length, CAB_RESUMO.length - 1).setNumberFormat('0').setFormulas(linhas.map(l => l.slice(1)));
+    sh.getRange(2, 2, linhas.length, 6).setNumberFormat('[h]:mm').setFormulas(linhas.map(l => l.slice(1, 7)));
+    sh.getRange(2, 8, linhas.length, 4).setNumberFormat('0').setValues(linhas.map(l => l.slice(7)));
     sh.getRange(2, 1, linhas.length, CAB_RESUMO.length).setBackground(LINHA);
-    sh.getRange(2, 2, linhas.length, 2).setNumberFormat('[h]:mm');
-    sh.getRange(2, 5, linhas.length, 2).setNumberFormat('[h]:mm');
     sh.getRange(2, 7, linhas.length, 1).setFontWeight('bold');
   }
   sh.setColumnWidth(1, 120);
