@@ -8,7 +8,7 @@
   --bg:#eef2f7; --paper:#ffffff; --ink:#15233a; --muted:#5d6b82; --line:#d5dde9;
   --head:#3f6fa8; --head-ink:#ffffff; --row:#e3ebf6;
   --red:#e0483c; --red-soft:#f9d9d6; --orange:#f2a900; --orange-soft:#fdecc4;
-  --green:#2e9e4f; --green-soft:#d4efdc; --neg:#e02020;
+  --green:#2e9e4f; --green-soft:#d4efdc; --aus-soft:#e6def3; --neg:#e02020;
   --accent:#3f6fa8; --accent-ink:#fff;
   --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -18,12 +18,12 @@
   --bg:#0f1620; --paper:#17212e; --ink:#e6edf7; --muted:#97a6bb; --line:#2a3748;
   --head:#2f5687; --head-ink:#fff; --row:#1c2938;
   --red:#d4544a; --red-soft:#4a2422; --orange:#e0a01c; --orange-soft:#4a3a14;
-  --green:#3fb565; --green-soft:#1d3a26; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}}
+  --green:#3fb565; --green-soft:#1d3a26; --aus-soft:#33294a; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1620; --paper:#17212e; --ink:#e6edf7; --muted:#97a6bb; --line:#2a3748;
   --head:#2f5687; --head-ink:#fff; --row:#1c2938;
   --red:#d4544a; --red-soft:#4a2422; --orange:#e0a01c; --orange-soft:#4a3a14;
-  --green:#3fb565; --green-soft:#1d3a26; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}
+  --green:#3fb565; --green-soft:#1d3a26; --aus-soft:#33294a; --neg:#ff5a4f; --accent:#6c9de0; --accent-ink:#0b1320; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
 .wrap{max-width:760px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 48px;display:flex;flex-direction:column;gap:16px}
@@ -74,7 +74,7 @@ th{background:var(--head);color:var(--head-ink);font-weight:600;padding:6px 4px;
 td{padding:5px 6px;border-top:1px solid var(--bg);text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 td:first-child{text-align:left;font-weight:600}
 td.obs{text-align:left;font-family:var(--f-body);white-space:normal;max-width:160px}
-tr.norm td{background:var(--row)} tr.red td{background:var(--red-soft)} tr.orange td{background:var(--orange-soft)}
+tr.norm td{background:var(--row)} tr.aus td{background:var(--aus-soft)} tr.red td{background:var(--red-soft)} tr.orange td{background:var(--orange-soft)}
 tr.today td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
 tbody tr{cursor:pointer} tbody tr:hover td{filter:brightness(.97)}
 td.x{background:var(--green)!important;color:#fff} td.ng{background:var(--neg)!important;color:#fff}
@@ -104,6 +104,7 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
   <div class="top">
     <div><h1>Cartão Ponto</h1><small id="sub">Jornada 8:00 · Sábado 4:00</small></div>
     <div class="row">
+      <button class="btn small" id="bAus">Registrar ausência</button>
       <button class="btn small" id="bSettings">Ajustes</button>
     </div>
   </div>
@@ -140,8 +141,9 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
       </div>
     </div>
     <div class="sum" id="sum"></div>
+    <div class="note" id="ausSum"></div>
     <div class="year" id="year"></div>
-    <div class="legend"><span><i style="background:var(--row)"></i>Dia útil</span><span><i style="background:var(--orange-soft)"></i>Sábado / plantão</span><span><i style="background:var(--red-soft)"></i>Domingo / feriado</span><span><i style="background:var(--green)"></i>Hora extra</span><span><i style="background:var(--neg)"></i>Hora negativa</span></div>
+    <div class="legend"><span><i style="background:var(--row)"></i>Dia útil</span><span><i style="background:var(--orange-soft)"></i>Sábado / plantão</span><span><i style="background:var(--red-soft)"></i>Domingo / feriado</span><span><i style="background:var(--aus-soft)"></i>Férias / folga / atestado / falta</span><span><i style="background:var(--green)"></i>Hora extra</span><span><i style="background:var(--neg)"></i>Hora negativa</span></div>
     <div class="tbl"><table>
       <thead><tr><th>Data</th><th>Entrada</th><th>Saída<br>Intervalo</th><th>Retorno<br>Intervalo</th><th>Saída</th><th>Total<br>Horas</th><th>Horas<br>Extras</th><th>Horas<br>Negativas</th><th>Sábado</th><th>Domingo</th><th>Observações</th></tr></thead>
       <tbody id="tb"></tbody>
@@ -163,8 +165,11 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
     <option value="normal">Dia útil normal</option>
     <option value="plantao">Plantão</option>
     <option value="feriado">Feriado</option>
+    <option value="ferias">Férias</option>
+    <option value="folga">Folga (abonada)</option>
+    <option value="atestado">Consulta médica / atestado</option>
+    <option value="compensacao">Folga compensatória (desconta do banco de horas)</option>
     <option value="falta">Falta (conta horas negativas)</option>
-    <option value="folga">Folga / férias / atestado (não conta)</option>
   </select></label>
   <label class="field" id="eEventoBox">Nome do evento (plantão)<input type="text" id="eEvento" maxlength="80"></label>
   <label class="field">Períodos extras, um por linha, com o motivo depois do horário<textarea id="eExtra" placeholder="18:40-19:00 Chamado urgente"></textarea></label>
@@ -173,6 +178,29 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
   <div class="row" style="justify-content:flex-end">
     <button class="btn" value="cancel" formnovalidate>Cancelar</button>
     <button class="btn primary" style="font-size:16px;padding:10px 18px" value="ok" id="eSave">Salvar</button>
+  </div>
+</form></dialog>
+
+<dialog id="dAus"><form class="dlg" id="fAus" method="dialog">
+  <h2>Registrar ausência</h2>
+  <label class="field">Tipo<select id="aTipo">
+    <option value="ferias">Férias</option>
+    <option value="folga">Folga (abonada)</option>
+    <option value="atestado">Consulta médica / atestado</option>
+    <option value="compensacao">Folga compensatória (desconta do banco de horas)</option>
+    <option value="falta">Falta</option>
+  </select></label>
+  <p class="note" id="aRegra"></p>
+  <div class="grid2">
+    <label>De<input type="date" id="aDe" required></label>
+    <label>Até<input type="date" id="aAte" required></label>
+  </div>
+  <label class="field">Observação (opcional)<input type="text" id="aObs" maxlength="120" placeholder="Ex.: consulta às 9h, atestado entregue"></label>
+  <p class="note">Domingos e feriados do período ficam de fora. Para desfazer, toque no dia na tabela e escolha "Automático".</p>
+  <p class="note warn" id="aErr" hidden></p>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+    <button class="btn primary" style="font-size:16px;padding:10px 18px" value="ok" id="aSave">Salvar</button>
   </div>
 </form></dialog>
 
@@ -245,6 +273,10 @@ function holidays(y){
 }
 
 /* ---------- Cálculo do dia ---------- */
+const AUS={ferias:"Férias",folga:"Folga",atestado:"Consulta médica/atestado",compensacao:"Folga compensatória (banco de horas)",falta:"Falta"};
+const AUS_REGRA={ferias:"Dia abonado: não gera horas negativas.",folga:"Folga abonada pela empresa: não gera horas negativas.",
+  atestado:"Dia abonado: não gera horas negativas. Se trabalhar parte do dia, registre as batidas normalmente; só conta como extra o que passar da jornada.",
+  compensacao:"Desconta a jornada do banco de horas (entra em Horas Negativas).",falta:"Falta não justificada: a jornada entra em Horas Negativas."};
 const pname=i=>i<4?NAMES[i]:(i%2===0?"Entrada extra":"Saída extra")+(i>5?" "+((i-4)/2+1|0):"");
 function extraMin(p){let m=0;for(let i=4;i<p.length;i+=2){const a=p[i]&&toMin(p[i].t),b=p[i+1]&&toMin(p[i+1].t);if(a!=null&&b!=null){let d=b-a;if(d<0)d+=1440;m+=d}}return m}
 function extraTxt(p){const o=[];for(let i=4;i<p.length;i+=2)if(p[i])o.push(p[i].t+"–"+(p[i+1]?p[i+1].t:"…")+(p[i].motivo?" ("+p[i].motivo+")":""));return o.length?"Extra "+o.join(", "):""}
@@ -260,12 +292,15 @@ function calc(key){
   const hol=holidays(d.getFullYear())[key];
   const w=worked(p),n=p.filter(Boolean).length,complete=!!(p[3]||(p[1]&&!p[2]));
   const J=S.settings.jornada,SB=S.settings.sabado;
-  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",obs:[type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
-  if(type==="folga"){r.cls="red";return r}
+  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",aus:AUS[type]?type:"",obs:[AUS[type]||"",type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
+  if(AUS[type]){r.cls="aus";
+    if(dow===0||dow===6||hol){if(dow===0||hol)r.dom=w;else{r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB)}return r}
+    if(type==="atestado")r.ext=Math.max(0,w-J);
+    if(type==="compensacao"||type==="falta")r.neg=Math.max(0,J-w);
+    return r}
   if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
   if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB);return r}
   if(type==="plantao")r.cls="orange";
-  if(type==="falta"){r.neg=Math.max(0,J-w);return r}
   if(n===0)return r;
   if(!complete&&key===ymd(new Date()))return r; // dia em andamento
   r.ext=Math.max(0,w-J);r.neg=Math.max(0,J-w);
@@ -378,6 +413,8 @@ function render(){
   $("mTitle").textContent=view.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
   const rows=monthRows(y,m),T=totals(rows),sub=T.ext-T.neg;
   $("sum").innerHTML=[["Sub-total (saldo)",hm(sub),sub>=0?"ok":"bad"],["Horas extras",hm(T.ext),""],["Horas negativas",hm(T.neg),""],["Sábado",hm(T.sab),""],["Domingo",hm(T.dom),""]].map(([l,v,c])=>'<div class="'+c+'"><span class="label">'+l+'</span><span class="n">'+v+'</span></div>').join("");
+  const ac={};rows.forEach(r=>{if(r.aus)ac[r.aus]=(ac[r.aus]||0)+1});
+  $("ausSum").textContent=Object.keys(ac).length?"Ausências no mês: "+Object.keys(AUS).filter(k=>ac[k]).map(k=>AUS[k].replace(" (banco de horas)","")+" "+ac[k]+(ac[k]>1?" dias":" dia")).join(" · "):"";
   const ys=yearSaldo(y,y===now.getFullYear()?Math.max(m,now.getMonth()):11),pg=S.pagas[y]||0;
   $("year").innerHTML='<div><span class="label">Total de horas extras a receber do ano</span><span class="n">'+hm(ys-pg)+'</span><span class="note">Saldo de '+y+' '+hm(ys)+' menos pagas</span></div><div><span class="label">Horas extras pagas do ano</span><span class="n">'+hm(pg)+'</span><span class="note">Ajuste em Ajustes</span></div>';
   $("tb").innerHTML=rows.map(r=>{const t=i=>r.p[i]?esc(r.p[i].t):"";const pin=r.p.some(x=>x&&x.geo&&!x.geo.err)?' <span class="pin" title="Com localização">•</span>':"";
@@ -462,7 +499,7 @@ $("fRestore").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{cons
 let exLoad=null;
 function loadExcel(){if(window.ExcelJS)return Promise.resolve();return exLoad||(exLoad=new Promise((ok,no)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";s.onload=ok;s.onerror=()=>{exLoad=null;no()};document.head.appendChild(s)}))}
 const MES=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-const C={head:"FF4F81BD",row:"FFDCE6F1",red:"FFE8473B",holi:"FFFF0000",orange:"FFFFC000",green:"FF34A853",neg:"FFFF0000",mint:"FFB7E1CD",white:"FFFFFFFF"};
+const C={head:"FF4F81BD",row:"FFDCE6F1",red:"FFE8473B",holi:"FFFF0000",orange:"FFFFC000",green:"FF34A853",neg:"FFFF0000",mint:"FFB7E1CD",aus:"FFD9D2E9",white:"FFFFFFFF"};
 const fill=c=>({type:"pattern",pattern:"solid",fgColor:{argb:c}});
 const T=m=>m==null?null:m/1440;
 function monthSheet(wb,y,m){
@@ -477,20 +514,20 @@ function monthSheet(wb,y,m){
   P("N4","Sábado",null,1);P("O4",T(S.settings.sabado),"[h]:mm");
   const rows=monthRows(y,m),n=rows.length;
   rows.forEach((r,ix)=>{const R=ix+2,row=ws.getRow(R);
-    const tipo=r.type==="folga"?"F":r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
+    const tipo=r.aus?((r.dow===0||r.dow===6||r.hol)?(r.dow===6?"S":"D"):r.aus==="atestado"?"A":(r.aus==="compensacao"||r.aus==="falta")?"X":"F"):r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
     const incomplete=r.n>0&&!r.complete&&(tipo==="U"||tipo==="P");
     row.getCell(1).value=new Date(Date.UTC(y,m,r.d.getDate()));row.getCell(1).numFmt="dd/mm/yyyy";
     for(let i=0;i<4;i++){const c=row.getCell(2+i);c.value=r.p[i]?T(toMin(r.p[i].t)):null;c.numFmt="h:mm"}
     const tot=`M${R}+IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
     const f=(col,formula,res)=>{const c=row.getCell(col);c.value={formula,result:T(res)};c.numFmt="[h]:mm"};
     f(6,tot,r.w);
-    f(7,`IF(OR(L${R}="U",L${R}="P"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(L${R}="S",MAX(0,F${R}-$O$4),0))`,r.ext);
+    f(7,`IF(OR(L${R}="U",L${R}="P",L${R}="A"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(L${R}="S",MAX(0,F${R}-$O$4),0))`,r.ext);
     f(8,`IF(L${R}="X",MAX(0,$O$3-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,E${R}<>""),MAX(0,$O$3-F${R}),0))`,r.neg);
     f(9,`IF(L${R}="S",MIN(F${R},$O$4),0)`,r.sab);
     f(10,`IF(L${R}="D",F${R},0)`,r.dom);
     if(incomplete)row.getCell(8).value={formula:row.getCell(8).value.formula,result:0};
     row.getCell(11).value=r.obs||(r.type==="plantao"?"Plantão":"");row.getCell(12).value=tipo;row.getCell(13).value=T(extraMin(r.p));row.getCell(13).numFmt="[h]:mm";
-    const bg=r.cls==="red"?(r.hol?C.holi:C.red):r.cls==="orange"?C.orange:C.row;
+    const bg=r.cls==="aus"?C.aus:r.cls==="red"?(r.hol?C.holi:C.red):r.cls==="orange"?C.orange:C.row;
     for(let c=1;c<=11;c++){const cell=row.getCell(c);cell.fill=fill(bg);cell.border={top:{style:"thin",color:{argb:C.white}}};if(c===1)cell.font={bold:true}}
     if(r.ext>0)row.getCell(7).fill=fill(C.green);
     if(r.neg>0)row.getCell(8).fill=fill(C.neg);
@@ -534,6 +571,15 @@ $("bNext").onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);re
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
 
 $("bIcs").onclick=()=>{readHor();save();const ics=buildIcs();$("sIcsMsg").textContent="Abra o arquivo baixado e confirme \u201cAdicionar\u201d no calendário.";offer("lembretes-ponto.ics",new TextEncoder().encode(ics),"text/calendar")};
+$("bAus").onclick=()=>{const t=ymd(new Date());$("aDe").value=t;$("aAte").value=t;$("aObs").value="";$("aErr").hidden=true;$("aRegra").textContent=AUS_REGRA[$("aTipo").value];$("dAus").showModal()};
+$("aTipo").onchange=()=>{$("aRegra").textContent=AUS_REGRA[$("aTipo").value]};
+$("aSave").onclick=e=>{const a=$("aDe").value,b=$("aAte").value||a;const err=m=>{e.preventDefault();$("aErr").textContent=m;$("aErr").hidden=false};
+  if(!a)return err("Escolha a data inicial.");if(b<a)return err("A data final é antes da inicial.");
+  const d0=parseYmd(a),d1=parseYmd(b);if((d1-d0)/864e5>90)return err("Período maior que 90 dias. Divida em partes.");
+  const tipo=$("aTipo").value,obs=$("aObs").value.trim(),single=a===b;let n=0;
+  for(const d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){const k=ymd(d);if(!single&&(d.getDay()===0||holidays(d.getFullYear())[k]))continue;
+    const rec=S.days[k]||(S.days[k]={p:[]});rec.type=tipo;if(obs)rec.obs=obs;enqueue(k,[]);n++}
+  save();view=new Date(d0.getFullYear(),d0.getMonth(),1);render();flush();toast(AUS[tipo]+" registrada em "+n+(n>1?" dias":" dia"))};
 $("tPlantao").onclick=()=>{const [k,rec]=todayRec();rec.type=rec.type==="plantao"?"":"plantao";if(!rec.type)rec.evento="";enqueue(k,[]);save();render();flush();if(rec.type)$("tEvento").focus()};
 $("tEvento").oninput=()=>{const [k,rec]=todayRec();rec.evento=$("tEvento").value.trim();saveSoon(k)};
 $("tMotivo").oninput=()=>{const [k,rec]=todayRec();const i=lastExtra(rec.p);if(i<0)return;const v=$("tMotivo").value.trim();if(v)rec.p[i].motivo=v;else delete rec.p[i].motivo;saveSoon(k)};

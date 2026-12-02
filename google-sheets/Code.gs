@@ -18,8 +18,9 @@ const CAB_MES = ['Data', 'Dia', 'Entrada', 'Saída Intervalo', 'Retorno Interval
   'Horas Extras', 'Horas Negativas', 'Sábado', 'Domingo', 'Observações', 'Localização', 'Editado à mão', 'Atualizado em'];
 const CAB_LOG = ['Recebido em (servidor)', 'Data', 'Registro', 'Hora', 'Latitude', 'Longitude', 'Precisão (m)',
   'Distância do local (m)', 'Mapa', 'Origem'];
-const CAB_RESUMO = ['Mês', 'Horas Extras', 'Horas Negativas', 'Sub-Total', 'Sábado', 'Domingo', 'Saldo acumulado no ano'];
-const AZUL = '#4f81bd', LINHA = '#dce6f1', VERMELHO = '#f4c7c3', LARANJA = '#fce8b2';
+const CAB_RESUMO = ['Mês', 'Horas Extras', 'Horas Negativas', 'Sub-Total', 'Sábado', 'Domingo', 'Saldo acumulado no ano',
+  'Férias (dias)', 'Folgas (dias)', 'Consultas / atestados (dias)', 'Faltas (dias)'];
+const AZUL = '#4f81bd', LINHA = '#dce6f1', VERMELHO = '#f4c7c3', LARANJA = '#fce8b2', LILAS = '#d9d2e9';
 
 function doPost(e) {
   try {
@@ -30,6 +31,7 @@ function doPost(e) {
     lock.waitLock(20000);
     try {
       (body.days || []).forEach(d => gravaDia_(ss, d));
+      if ((body.days || []).length) resumo_(ss);
       const log = cabecalho_(ss.getSheetByName(ABA_LOG) || ss.insertSheet(ABA_LOG), CAB_LOG);
       (body.punches || []).forEach(p => log.appendRow([new Date(), p.data, p.registro, p.hora,
         p.lat || '', p.lng || '', p.acc || '', p.dist || '',
@@ -104,7 +106,7 @@ function gravaDia_(ss, d) {
   const row = dd + 1;
   const w = new Date(aaaa, mm - 1, dd).getDay();
   const vazio = !d.p.some(Boolean) && !d.obs && !d.tipo;
-  const cor = vazio ? (w === 0 || w === 6 ? VERMELHO : LINHA) : ({ red: VERMELHO, orange: LARANJA, norm: LINHA }[d.cls] || LINHA);
+  const cor = vazio ? (w === 0 || w === 6 ? VERMELHO : LINHA) : ({ red: VERMELHO, orange: LARANJA, norm: LINHA, aus: LILAS }[d.cls] || LINHA);
   sh.getRange(row, 3, 1, 4).setValues([[d.p[0] || '', d.p[1] || '', d.p[2] || '', d.p[3] || '']]);
   sh.getRange(row, 7, 1, 5).setValues([[hm_(d.total), hm_(d.extras), hm_(d.negativas), hm_(d.sabado), hm_(d.domingo)]]);
   sh.getRange(row, 12, 1, 3).setValues([[d.obs || '', d.mapa || '', d.manual ? 'Sim' : '']]);
@@ -127,7 +129,8 @@ function resumo_(ss) {
     const ano = n.slice(0, 4);
     const primeira = meses.findIndex(x => x.slice(0, 4) === ano) + 2;
     return [n, `=${q}R3`, `=${q}R4`, `=IF(B${r}-C${r}<0,"-","")&TEXT(ABS(B${r}-C${r}),"[h]:mm")`, `=${q}R6`, `=${q}R7`,
-      `=IF(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})<0,"-","")&TEXT(ABS(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})),"[h]:mm")`];
+      `=IF(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})<0,"-","")&TEXT(ABS(SUM(B${primeira}:B${r})-SUM(C${primeira}:C${r})),"[h]:mm")`,
+      `=COUNTIF(${q}L2:L32,"Férias*")`, `=COUNTIF(${q}L2:L32,"Folga*")`, `=COUNTIF(${q}L2:L32,"Consulta médica*")`, `=COUNTIF(${q}L2:L32,"Falta*")`];
   });
   if (linhas.length) {
     sh.getRange(2, 1, linhas.length, CAB_RESUMO.length).setValues(linhas).setBackground(LINHA);
@@ -137,6 +140,7 @@ function resumo_(ss) {
   }
   sh.setColumnWidth(1, 120);
   sh.setColumnWidth(7, 170);
+  sh.getRange(1, 8, Math.max(1, linhas.length + 1), 4).setHorizontalAlignment('center');
   if (ss.getSheets()[0].getName() !== ABA_RESUMO) { ss.setActiveSheet(sh); ss.moveActiveSheet(1); }
 }
 
