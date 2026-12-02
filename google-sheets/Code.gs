@@ -90,8 +90,15 @@ function abaMes_(ss, ano, mes) {
   sh.getRange(2, 15, n, 1).setNumberFormat('dd/MM/yyyy HH:mm');
   sh.getRange(2, 1, n, 1).setFontWeight('bold');
   sh.setColumnWidth(12, 260);
-  // quadro de totais à direita
-  const L = n + 1;
+  totais_(sh);
+  resumo_(ss);
+  return sh;
+}
+
+/** Quadro de totais à direita da aba do mês (regravado a cada envio, para corrigir abas antigas). */
+function totais_(sh) {
+  const n = sh.getLastRow() - 1;
+  const L = Math.max(n + 1, 2);
   const tot = [['Horas Extras', `=SUM(H2:H${L})`], ['Horas Negativas', `=SUM(I2:I${L})`],
     ['Sub-Total', '=IF(R3-R4<0,"-","")&TEXT(ABS(R3-R4),"[h]:mm")'], ['Sábado', `=SUM(J2:J${L})`], ['Domingo', `=SUM(K2:K${L})`]];
   sh.getRange(3, 17, 5, 1).setValues(tot.map(t => [t[0]]));
@@ -100,8 +107,6 @@ function abaMes_(ss, ano, mes) {
   sh.getRange(3, 18, 5, 1).setBackground(LINHA).setNumberFormat('[h]:mm').setHorizontalAlignment('right');
   sh.getRange(5, 18).setBackground('#34a853').setFontColor('#ffffff').setFontWeight('bold');
   sh.setColumnWidth(17, 130);
-  resumo_(ss);
-  return sh;
 }
 
 function gravaDia_(ss, d) {
@@ -129,6 +134,7 @@ function resumo_(ss) {
   sh.getRange(1, 1, 1, CAB_RESUMO.length).setValues([CAB_RESUMO]).setFontWeight('bold')
     .setBackground(AZUL).setFontColor('#ffffff').setWrap(true);
   const meses = ss.getSheets().map(s => s.getName()).filter(n => /^\d{4}-\d{2} /.test(n)).sort();
+  meses.forEach(n => totais_(ss.getSheetByName(n)));
   const linhas = meses.map((n, i) => {
     const r = i + 2, q = "'" + n + "'!";
     const ano = n.slice(0, 4);
@@ -154,3 +160,6 @@ function resumo_(ss) {
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
+
+/** Rode pelo editor (escolha "atualizarResumo" e clique em Executar) para refazer o Resumo e os totais na hora. */
+function atualizarResumo() { resumo_(SpreadsheetApp.getActiveSpreadsheet()); }
