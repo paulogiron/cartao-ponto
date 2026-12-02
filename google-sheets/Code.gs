@@ -27,6 +27,9 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     if (body.token !== TOKEN) return json_({ ok: false, error: 'senha' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    // Fórmulas são gravadas em inglês (exigência do Apps Script); com a localidade Brasil
+    // a planilha mostra SE/TEXTO/SOMA com ponto e vírgula.
+    if (ss.getSpreadsheetLocale() !== 'pt_BR') ss.setSpreadsheetLocale('pt_BR');
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
     try {
