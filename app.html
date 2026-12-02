@@ -204,6 +204,16 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
   </div>
 </form></dialog>
 
+<dialog id="dImp"><form class="dlg" method="dialog">
+  <h2>Importar meses</h2>
+  <p class="note">Marque os meses que devem entrar no app. Meses que já têm registros no app vêm desmarcados.</p>
+  <div id="impList" style="display:flex;flex-direction:column;gap:6px"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+    <button class="btn primary" style="font-size:16px;padding:10px 18px" value="ok" id="impOk">Importar</button>
+  </div>
+</form></dialog>
+
 <dialog id="dSet"><form class="dlg" id="fSet" method="dialog">
   <h2>Ajustes</h2>
   <div class="grid2">
@@ -230,6 +240,10 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
     <input type="url" id="sUrl" placeholder="https://script.google.com/macros/s/.../exec">
     <input type="text" id="sTok" placeholder="Senha do script" autocomplete="off">
     <div class="row"><button class="btn small" type="button" id="bSyncAll">Enviar todos os dias registrados</button><span class="note" id="sSyncMsg"></span></div>
+  </div>
+  <div class="field">Importar planilha antiga
+    <span class="note">Escolha o .xlsx com uma aba por mês (Data, Entrada, Saída Intervalo, Retorno Intervalo, Saída, … Observações). Você escolhe quais meses entram; dias que já têm registro no app não são alterados.</span>
+    <div class="row"><label class="btn small">Escolher planilha (.xlsx)<input type="file" id="fImp" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></label><span class="note" id="sImpMsg"></span></div>
   </div>
   <div class="field">Backup dos dados
     <div class="row"><button class="btn small" type="button" id="bBackup">Baixar backup (.json)</button><label class="btn small">Restaurar backup<input type="file" id="fRestore" accept=".json,application/json" hidden></label></div>
@@ -267,7 +281,7 @@ function holidays(y){
   if(hcache[y])return hcache[y];
   const H={};const add=(d,n)=>H[ymd(d)]=n;const E=easter(y);const off=k=>new Date(E.getFullYear(),E.getMonth(),E.getDate()+k);
   [[0,1,"Confraternização Universal"],[3,21,"Tiradentes"],[4,1,"Dia do Trabalho"],[8,7,"Independência"],[9,12,"N. Sra. Aparecida"],[10,2,"Finados"],[10,15,"Proclamação da República"],[10,20,"Consciência Negra"],[11,25,"Natal"]].forEach(([m,d,n])=>add(new Date(y,m,d),n));
-  add(off(-48),"Carnaval");add(off(-47),"Carnaval");add(off(-2),"Sexta-feira Santa");add(off(60),"Corpus Christi");
+  add(off(-2),"Sexta-feira Santa");add(off(60),"Corpus Christi");
   String(S.settings.feriados||"").split(/[,;\s]+/).forEach(s=>{const m=s.match(/^(\d{1,2})\/(\d{1,2})$/);if(m)add(new Date(y,+m[2]-1,+m[1]),"Feriado local")});
   return hcache[y]=H;
 }
@@ -294,12 +308,13 @@ function calc(key){
   const J=S.settings.jornada,SB=S.settings.sabado;
   let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",aus:AUS[type]?type:"",obs:[AUS[type]||"",type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
   if(AUS[type]){r.cls="aus";
-    if(dow===0||dow===6||hol){if(dow===0||hol)r.dom=w;else{r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB)}return r}
+    if(dow===0||hol){r.dom=w;r.ext=w;return r}
+    if(dow===6){r.sab=w;r.ext=Math.max(0,w-SB);if(type==="compensacao"||type==="falta")r.neg=Math.max(0,SB-w);return r}
     if(type==="atestado")r.ext=Math.max(0,w-J);
     if(type==="compensacao"||type==="falta")r.neg=Math.max(0,J-w);
     return r}
-  if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
-  if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=Math.min(w,SB);r.ext=Math.max(0,w-SB);return r}
+  if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;r.ext=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
+  if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=w;r.ext=Math.max(0,w-SB);if(n&&(complete||key!==ymd(new Date())))r.neg=Math.max(0,SB-w);return r}
   if(type==="plantao")r.cls="orange";
   if(n===0)return r;
   if(!complete&&key===ymd(new Date()))return r; // dia em andamento
@@ -354,12 +369,12 @@ function dayPayload(key){const r=calc(key);const d=r.d;
   return{data:pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),dia:DOW[r.dow],p:[0,1,2,3].map(i=>r.p[i]?r.p[i].t:""),
     total:hm(r.w)||"0:00",extras:hm(r.ext)||"0:00",negativas:hm(r.neg)||"0:00",sabado:hm(r.sab)||"0:00",domingo:hm(r.dom)||"0:00",
     extrasMin:r.ext,negMin:r.neg,obs:r.obs||(r.type==="plantao"?"Plantão":""),tipo:r.type||"",cls:r.cls,
-    mapa:pts.length?mapUrl(pts[pts.length-1].geo):"",manual:r.p.some(x=>x&&x.manual)}}
+    mapa:pts.length?mapUrl(pts[pts.length-1].geo):"",manual:r.p.some(x=>x&&x.manual&&!x.imported)}}
 function enqueue(key,items){const q=S.queue||(S.queue={days:[],punches:[]});if(!q.days.includes(key))q.days.push(key);
   const d=parseYmd(key),data=pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear();
   (items||[]).forEach(({i,p})=>{const g=p.geo||{};const ok=g&&g.lat!=null;
     q.punches.push({data,registro:pname(i),hora:p.t,lat:ok?g.lat:"",lng:ok?g.lng:"",acc:ok?g.acc:"",erro:g.err||"",
-      dist:ok&&S.settings.work?Math.round(dist(S.settings.work,g)):"",origem:p.manual?"Editado à mão":"Registro no app"})})}
+      dist:ok&&S.settings.work?Math.round(dist(S.settings.work,g)):"",origem:p.imported?"Importado da planilha antiga":p.manual?"Editado à mão":"Registro no app"})})}
 function lastExtra(p){let r=-1;for(let i=4;i<p.length;i+=2)if(p[i])r=i;return r}
 function todayRec(){const k=ymd(new Date());return [k,S.days[k]||(S.days[k]={p:[]})]}
 let tmr;function saveSoon(k){clearTimeout(tmr);tmr=setTimeout(()=>{enqueue(k,[]);save();render();flush()},900)}
@@ -367,10 +382,11 @@ let syncing=false,syncState="";
 async function flush(){
   const s=S.settings,q=S.queue;if(!s.syncUrl||!q||(!q.days.length&&!q.punches.length)||syncing){renderSync();return}
   syncing=true;syncState="enviando";renderSync();
-  const days=q.days.slice(),punches=q.punches.slice();
+  const days=q.days.slice(0,40),punches=q.punches.slice(0,200);
   try{const res=await fetch(s.syncUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({token:s.syncToken,days:days.map(dayPayload),punches})});
     const j=await res.json();
-    if(j.ok){q.days=q.days.filter(k=>!days.includes(k));q.punches=q.punches.slice(punches.length);save();syncState="ok"}
+    if(j.ok){q.days=q.days.filter(k=>!days.includes(k));q.punches=q.punches.slice(punches.length);save();syncState="ok";
+      if(q.days.length||q.punches.length){syncing=false;return flush()}}
     else syncState=j.error==="senha"?"senha":"erro";
   }catch(e){syncState="offline"}
   syncing=false;renderSync();
@@ -514,16 +530,16 @@ function monthSheet(wb,y,m){
   P("N4","Sábado",null,1);P("O4",T(S.settings.sabado),"[h]:mm");
   const rows=monthRows(y,m),n=rows.length;
   rows.forEach((r,ix)=>{const R=ix+2,row=ws.getRow(R);
-    const tipo=r.aus?((r.dow===0||r.dow===6||r.hol)?(r.dow===6?"S":"D"):r.aus==="atestado"?"A":(r.aus==="compensacao"||r.aus==="falta")?"X":"F"):r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
+    const tipo=r.aus?((r.dow===0||r.dow===6||r.hol)?(r.dow===6?((r.aus==="compensacao"||r.aus==="falta")?"Y":"S"):"D"):r.aus==="atestado"?"A":(r.aus==="compensacao"||r.aus==="falta")?"X":"F"):r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
     const incomplete=r.n>0&&!r.complete&&(tipo==="U"||tipo==="P");
     row.getCell(1).value=new Date(Date.UTC(y,m,r.d.getDate()));row.getCell(1).numFmt="dd/mm/yyyy";
     for(let i=0;i<4;i++){const c=row.getCell(2+i);c.value=r.p[i]?T(toMin(r.p[i].t)):null;c.numFmt="h:mm"}
     const tot=`M${R}+IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
     const f=(col,formula,res)=>{const c=row.getCell(col);c.value={formula,result:T(res)};c.numFmt="[h]:mm"};
     f(6,tot,r.w);
-    f(7,`IF(OR(L${R}="U",L${R}="P",L${R}="A"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(L${R}="S",MAX(0,F${R}-$O$4),0))`,r.ext);
-    f(8,`IF(L${R}="X",MAX(0,$O$3-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,E${R}<>""),MAX(0,$O$3-F${R}),0))`,r.neg);
-    f(9,`IF(L${R}="S",MIN(F${R},$O$4),0)`,r.sab);
+    f(7,`IF(OR(L${R}="U",L${R}="P",L${R}="A"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(OR(L${R}="S",L${R}="Y"),MAX(0,F${R}-$O$4),IF(L${R}="D",F${R},0)))`,r.ext);
+    f(8,`IF(L${R}="X",MAX(0,$O$3-F${R}),IF(L${R}="Y",MAX(0,$O$4-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,OR(E${R}<>"",AND(C${R}<>"",D${R}=""))),MAX(0,$O$3-F${R}),IF(AND(L${R}="S",F${R}>0),MAX(0,$O$4-F${R}),0))))`,r.neg);
+    f(9,`IF(OR(L${R}="S",L${R}="Y"),F${R},0)`,r.sab);
     f(10,`IF(L${R}="D",F${R},0)`,r.dom);
     if(incomplete)row.getCell(8).value={formula:row.getCell(8).value.formula,result:0};
     row.getCell(11).value=r.obs||(r.type==="plantao"?"Plantão":"");row.getCell(12).value=tipo;row.getCell(13).value=T(extraMin(r.p));row.getCell(13).numFmt="[h]:mm";
@@ -580,6 +596,44 @@ $("aSave").onclick=e=>{const a=$("aDe").value,b=$("aAte").value||a;const err=m=>
   for(const d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){const k=ymd(d);if(!single&&(d.getDay()===0||holidays(d.getFullYear())[k]))continue;
     const rec=S.days[k]||(S.days[k]={p:[]});rec.type=tipo;if(obs)rec.obs=obs;enqueue(k,[]);n++}
   save();view=new Date(d0.getFullYear(),d0.getMonth(),1);render();flush();toast(AUS[tipo]+" registrada em "+n+(n>1?" dias":" dia"))};
+/* ---------- Importar planilha antiga ---------- */
+let impData=null;
+function parseOld(wb){
+  const out={};const tm=v=>{if(v==null||v==="")return null;if(v&&typeof v==="object"&&!(v instanceof Date)){if(v.result!==undefined)return tm(v.result);return null}
+    if(v instanceof Date)return v.getUTCHours()+":"+pad(v.getUTCMinutes());if(typeof v==="number"){const m=Math.round((v%1)*1440);return Math.floor(m/60)+":"+pad(m%60)}
+    const m=String(v).match(/^(\d{1,2}):(\d{2})/);return m?(+m[1])+":"+m[2]:null};
+  const val=c=>{const v=c.value;return v&&typeof v==="object"&&!(v instanceof Date)&&v.result!==undefined?v.result:v};
+  wb.worksheets.forEach(ws=>ws.eachRow(row=>{const a=val(row.getCell(1));if(!(a instanceof Date))return;
+    const key=a.getUTCFullYear()+"-"+pad(a.getUTCMonth()+1)+"-"+pad(a.getUTCDate());
+    const p=[2,3,4,5].map(c=>{const t=tm(val(row.getCell(c)));return t?{t,at:null,geo:null,manual:true,imported:true}:null});
+    let obs=String(val(row.getCell(11))||"").trim();const rec={p};const u=obs.toUpperCase();
+    if(/^PLANT[ÃA]O/.test(u)){rec.type="plantao";rec.evento=obs.replace(/^plant[ãa]o\s*[-–:]?\s*/i,"").trim();obs=""}
+    else if(/^FOLGA/.test(u)){rec.type="compensacao";obs=obs.replace(/^folga\s*/i,"").trim()}
+    else if(/^F[ÉE]RIAS/.test(u)){rec.type="ferias";obs=""}
+    else if(/^(ATESTADO|CONSULTA)/.test(u)){rec.type="atestado"}
+    else if(/^FALTA/.test(u)){rec.type="falta";obs=""}
+    else if(/^FERIADO/.test(u)){rec.type="feriado";obs=""}
+    else if(/^DOMINGO$/.test(u))obs="";
+    if(obs)rec.obs=obs;
+    while(rec.p.length&&!rec.p[rec.p.length-1])rec.p.pop();
+    const negV=tm(val(row.getCell(8)));if(!rec.type&&!rec.p.length&&negV&&negV!=="0:00")rec.type="compensacao";
+    if(rec.p.length||rec.type||rec.obs){while(rec.p.length<4)rec.p.push(null);out[key]=rec}}));
+  return out;
+}
+$("fImp").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;$("sImpMsg").textContent="Lendo planilha…";
+  try{await loadExcel();const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());impData=parseOld(wb)}catch(x){$("sImpMsg").textContent="Não consegui ler esse arquivo.";return}
+  const byM={};Object.keys(impData).forEach(k=>{const m=k.slice(0,7);(byM[m]=byM[m]||[]).push(k)});
+  const ms=Object.keys(byM).sort();if(!ms.length){$("sImpMsg").textContent="Não achei dias com horários nessa planilha.";return}
+  $("sImpMsg").textContent="";const L=$("impList");L.innerHTML="";
+  ms.forEach(m=>{const has=Object.keys(S.days).some(k=>k.startsWith(m)&&S.days[k].p&&S.days[k].p.some(Boolean));
+    const lab=document.createElement("label");lab.className="row";lab.style.gap="8px";const cb=document.createElement("input");cb.type="checkbox";cb.value=m;cb.checked=!has;
+    const [y,mm]=m.split("-");lab.append(cb,MES[+mm-1]+"/"+y+" · "+byM[m].length+" dias"+(has?" (já tem registros no app)":""));L.append(lab)});
+  $("dImp").showModal()};
+$("dImp").addEventListener("close",()=>{if($("dImp").returnValue!=="ok"||!impData)return;
+  const ms=[...$("impList").querySelectorAll("input:checked")].map(c=>c.value);let n=0;
+  Object.keys(impData).sort().forEach(k=>{if(!ms.includes(k.slice(0,7)))return;const cur=S.days[k];
+    if(cur&&((cur.p&&cur.p.some(Boolean))||cur.type||cur.obs))return;S.days[k]=impData[k];enqueue(k,[]);n++});
+  impData=null;save();render();flush();toast(n+" dias importados");$("dSet").close()});
 $("tPlantao").onclick=()=>{const [k,rec]=todayRec();rec.type=rec.type==="plantao"?"":"plantao";if(!rec.type)rec.evento="";enqueue(k,[]);save();render();flush();if(rec.type)$("tEvento").focus()};
 $("tEvento").oninput=()=>{const [k,rec]=todayRec();rec.evento=$("tEvento").value.trim();saveSoon(k)};
 $("tMotivo").oninput=()=>{const [k,rec]=todayRec();const i=lastExtra(rec.p);if(i<0)return;const v=$("tMotivo").value.trim();if(v)rec.p[i].motivo=v;else delete rec.p[i].motivo;saveSoon(k)};
