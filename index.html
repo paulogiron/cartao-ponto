@@ -333,7 +333,7 @@ function calc(key){
   if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;r.ext=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
   if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=w;r.ext=Math.max(0,w-SB);if(n&&(complete||key!==ymd(new Date())))r.neg=Math.max(0,SB-w);return r}
   if(type==="plantao")r.cls="orange";
-  if(vesp&&!r.obs)r.obs=vesp+" (meio dia)";
+  if(vesp&&!/v[ée]spera/i.test(r.obs))r.obs=vesp+" (meio dia)"+(r.obs?" · "+r.obs:"");
   if(n===0)return r;
   if(!complete&&key===ymd(new Date()))return r; // dia em andamento
   r.ext=Math.max(0,w-J);r.neg=Math.max(0,J-w);
@@ -663,7 +663,7 @@ $("bSyncAll").onclick=async()=>{const u=$("sUrl").value.trim();if(!u){$("sSyncMs
   S.settings.syncUrl=u;S.settings.syncToken=$("sTok").value.trim();Object.keys(S.days).sort().forEach(k=>enqueue(k,[]));save();
   $("sSyncMsg").textContent="Enviando…";await flush();$("sSyncMsg").textContent=syncState==="ok"?"Tudo enviado.":syncState==="senha"?"Senha recusada.":"Não consegui enviar agora. Confira o endereço e a internet."};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
-load();if(!S.vesperaOk){reenviaVesperas();S.vesperaOk=true;save()}render();flush();
+load();if(S.vesperaOk!==2){reenviaVesperas();S.vesperaOk=2;save()}render();flush();
 window.__ponto={buildIcs,calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
 })();
 </script>
