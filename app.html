@@ -219,6 +219,7 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
   <div class="grid2">
     <label>Jornada diária (h:mm)<input type="time" id="sJor"></label>
     <label>Jornada de sábado (h:mm)<input type="time" id="sSab"></label>
+    <label>Vésperas 24/12 e 31/12 (h:mm)<input type="time" id="sVesp"></label>
   </div>
   <div class="field">Local de trabalho
     <span class="note" id="sWork">Não definido. Com ele salvo, cada registro mostra a distância até o local.</span>
@@ -231,7 +232,7 @@ textarea{font:500 15px var(--f-mono);color:var(--ink);background:var(--paper);bo
     <div class="grid4"><input type="time" id="hS0" aria-label="Entrada sábado"><input type="time" id="hS1" aria-label="Saída sábado"></div>
     <label class="row" style="gap:6px">Avisar também<input type="number" id="hAnte" min="0" max="60" style="width:70px">minutos antes</label>
     <div class="row"><button class="btn small" type="button" id="bIcs">Adicionar lembretes ao calendário</button><span class="note" id="sIcsMsg"></span></div>
-    <span class="note">Cria alarmes repetidos no calendário do celular para cada batida, sem os feriados. Se mudar os horários, apague os lembretes antigos no calendário e adicione de novo.</span>
+    <span class="note">Cria alarmes repetidos no calendário do celular para cada batida, sem os feriados e sem os da tarde em 24/12 e 31/12. Se mudar os horários, apague os lembretes antigos no calendário e adicione de novo.</span>
   </div>
   <label class="field">Feriados municipais/estaduais (dd/mm, separados por vírgula)<input type="text" id="sFer" placeholder="25/01, 09/07"></label>
   <label class="field">Horas extras já pagas no ano (h:mm)<input type="text" id="sPagas" placeholder="0:00"></label>
@@ -269,7 +270,7 @@ const hm=m=>{if(m==null)return"";const s=m<0?"-":"";m=Math.abs(Math.round(m));re
 const toMin=s=>{if(!s)return null;const p=String(s).split(":");if(p.length<2)return null;const h=+p[0],mi=+p[1];return isNaN(h)||isNaN(mi)?null:h*60+mi};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-let S={days:{},settings:{jornada:480,sabado:240,work:null,radius:150,feriados:"",syncUrl:"",syncToken:"",horarios:{u:["08:15","11:45","13:30","18:00"],s:["08:00","12:00"]},ante:5},pagas:{},queue:{days:[],punches:[]}};
+let S={days:{},settings:{jornada:480,sabado:240,vespera:240,work:null,radius:150,feriados:"",syncUrl:"",syncToken:"",horarios:{u:["08:15","11:45","13:30","18:00"],s:["08:00","12:00"]},ante:5},pagas:{},queue:{days:[],punches:[]}};
 function load(){try{const r=localStorage.getItem(KEY);if(r){const o=JSON.parse(r);S={...S,...o,settings:{...S.settings,...(o.settings||{})}}}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast("Não consegui salvar neste navegador. Baixe um backup.");return false}}
 function toast(msg){const t=$("toast");t.textContent=msg;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,3200)}
@@ -285,6 +286,12 @@ function holidays(y){
   String(S.settings.feriados||"").split(/[,;\s]+/).forEach(s=>{const m=s.match(/^(\d{1,2})\/(\d{1,2})$/);if(m)add(new Date(y,+m[2]-1,+m[1]),"Feriado local")});
   return hcache[y]=H;
 }
+
+/* ---------- Vésperas (meio dia) ---------- */
+const VESP={"12-24":"Véspera de Natal","12-31":"Véspera de Ano Novo"};
+// Nome da véspera se cair em dia útil; sábado, domingo e feriado seguem as próprias regras.
+function vespera(key){const d=parseYmd(key),w=d.getDay();return w===0||w===6||holidays(d.getFullYear())[key]?"":VESP[key.slice(5)]||""}
+function reenviaVesperas(){Object.keys(S.days).filter(vespera).forEach(k=>enqueue(k,[]))}
 
 /* ---------- Cálculo do dia ---------- */
 const AUS={ferias:"Férias",folga:"Folga",atestado:"Consulta médica/atestado",compensacao:"Folga compensatória (banco de horas)",falta:"Falta"};
@@ -305,8 +312,8 @@ function calc(key){
   const d=parseYmd(key),dow=d.getDay(),rec=S.days[key]||{},p=rec.p||[],type=rec.type||"";
   const hol=holidays(d.getFullYear())[key];
   const w=worked(p),n=p.filter(Boolean).length,complete=!!(p[3]||(p[1]&&!p[2]));
-  const J=S.settings.jornada,SB=S.settings.sabado;
-  let r={key,d,dow,p,type,hol,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",aus:AUS[type]?type:"",obs:[AUS[type]||"",type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
+  const vesp=type==="normal"||type==="feriado"?"":vespera(key),J=vesp?S.settings.vespera:S.settings.jornada,SB=S.settings.sabado;
+  let r={key,d,dow,p,type,hol,vesp,w,n,complete,ext:0,neg:0,sab:0,dom:0,cls:"norm",aus:AUS[type]?type:"",obs:[AUS[type]||"",type==="plantao"?"Plantão"+(rec.evento?": "+rec.evento:""):"",rec.obs||"",extraTxt(p)].filter(Boolean).join(" · ")};
   if(AUS[type]){r.cls="aus";
     if(dow===0||hol){r.dom=w;r.ext=w;return r}
     if(dow===6){r.sab=w;r.ext=Math.max(0,w-SB);if(type==="compensacao"||type==="falta")r.neg=Math.max(0,SB-w);return r}
@@ -316,6 +323,7 @@ function calc(key){
   if(type==="feriado"||(hol&&type!=="normal"&&type!=="plantao")||dow===0){r.cls="red";r.dom=w;r.ext=w;if(!r.obs&&hol)r.obs=hol;if(w>0&&!r.obs)r.obs="Trabalhado";return r}
   if(dow===6&&type!=="normal"){r.cls=w>0?"orange":"red";r.sab=w;r.ext=Math.max(0,w-SB);if(n&&(complete||key!==ymd(new Date())))r.neg=Math.max(0,SB-w);return r}
   if(type==="plantao")r.cls="orange";
+  if(vesp&&!r.obs)r.obs=vesp+" (meio dia)";
   if(n===0)return r;
   if(!complete&&key===ymd(new Date()))return r; // dia em andamento
   r.ext=Math.max(0,w-J);r.neg=Math.max(0,J-w);
@@ -409,6 +417,7 @@ function render(){
   if(r.hol)tags.push('<span class="pill red">'+esc(r.hol)+'</span>');
   else if(r.dow===0)tags.push('<span class="pill red">Domingo · conta na coluna Domingo</span>');
   else if(r.dow===6)tags.push('<span class="pill orange">Sábado · '+hm(S.settings.sabado)+' normais</span>');
+  else if(r.vesp)tags.push('<span class="pill orange">'+esc(r.vesp)+' · meio dia '+hm(S.settings.vespera)+'</span>');
   else tags.push('<span class="pill">Dia útil · '+hm(S.settings.jornada)+'</span>');
   if(r.n)tags.push('<span class="pill '+(r.complete?"green":"")+'">Trabalhado '+hm(r.w)+(r.complete?"":" até agora")+'</span>');
   $("todayTags").innerHTML=tags.join("");
@@ -477,8 +486,9 @@ function buildIcs(){
     "BEGIN:VTIMEZONE","TZID:America/Sao_Paulo","BEGIN:STANDARD","DTSTART:19700101T000000","TZOFFSETFROM:-0300","TZOFFSETTO:-0300","TZNAME:-03","END:STANDARD","END:VTIMEZONE"];
   const NU=["entrada","saída para o intervalo","retorno do intervalo","saída"],NS=["entrada (sábado)","saída (sábado)"];
   const hol=[];for(const y of [now.getFullYear(),now.getFullYear()+1,now.getFullYear()+2])Object.keys(holidays(y)).forEach(k=>{const d=parseYmd(k);if(d>=now)hol.push(d)});
-  const ev=(id,days,byday,t,name)=>{const d=first(days);
-    const ex=hol.filter(h=>days.includes(h.getDay())).map(h=>dt(h,t));
+  const vesp=[0,1,2].flatMap(i=>Object.keys(VESP).map(k=>(now.getFullYear()+i)+"-"+k)).filter(vespera).map(parseYmd).filter(d=>d>=now);
+  const ev=(id,days,byday,t,name,fora=[])=>{const d=first(days);
+    const ex=hol.concat(fora).filter(h=>days.includes(h.getDay())).map(h=>dt(h,t));
     const end=toMin(t)+5,te=pad(Math.floor(end/60)%24)+":"+pad(end%60);
     L.push("BEGIN:VEVENT","UID:cartao-ponto-"+id+"@paulogiron.github.io","DTSTAMP:"+stamp,"SEQUENCE:"+Math.floor(Date.now()/60000),
       "DTSTART;TZID=America/Sao_Paulo:"+dt(d,t),"DTEND;TZID=America/Sao_Paulo:"+dt(d,te),"RRULE:FREQ=WEEKLY;BYDAY="+byday,
@@ -488,19 +498,19 @@ function buildIcs(){
     L.push("TRANSP:TRANSPARENT");
     const al=tr=>L.push("BEGIN:VALARM","ACTION:DISPLAY",fold("DESCRIPTION:"+esc("Bater ponto: "+name)),"TRIGGER:"+tr,"END:VALARM");
     if(ante>0)al("-PT"+ante+"M");al("PT0M");L.push("END:VEVENT")};
-  H.u.forEach((t,i)=>ev("u"+i,[1,2,3,4,5],"MO,TU,WE,TH,FR",t,NU[i]||"registro"));
+  H.u.forEach((t,i)=>ev("u"+i,[1,2,3,4,5],"MO,TU,WE,TH,FR",t,NU[i]||"registro",i>1?vesp:[]));
   H.s.forEach((t,i)=>ev("s"+i,[6],"SA",t,NS[i]||"registro (sábado)"));
   L.push("END:VCALENDAR");return L.join("\r\n")+"\r\n";
 }
 const hhmm=m=>pad(Math.floor(m/60))+":"+pad(m%60);
-$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";const H=s.horarios;H.u.forEach((v,i)=>$("hU"+i).value=v);H.s.forEach((v,i)=>$("hS"+i).value=v);$("hAnte").value=s.ante??5;$("sIcsMsg").textContent="";$("sUrl").value=s.syncUrl||"";$("sTok").value=s.syncToken||"";$("sSyncMsg").textContent="";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
+$("bSettings").onclick=()=>{const s=S.settings;$("sJor").value=hhmm(s.jornada);$("sSab").value=hhmm(s.sabado);$("sVesp").value=hhmm(s.vespera);$("sRad").value=s.radius||150;$("sFer").value=s.feriados||"";const H=s.horarios;H.u.forEach((v,i)=>$("hU"+i).value=v);H.s.forEach((v,i)=>$("hS"+i).value=v);$("hAnte").value=s.ante??5;$("sIcsMsg").textContent="";$("sUrl").value=s.syncUrl||"";$("sTok").value=s.syncToken||"";$("sSyncMsg").textContent="";$("sPagas").value=hm(S.pagas[view.getFullYear()]||0);
   $("sWork").textContent=s.work?"Salvo: "+s.work.lat.toFixed(5)+", "+s.work.lng.toFixed(5):"Não definido. Com ele salvo, cada registro mostra a distância até o local.";$("dSet").showModal()};
 let pendingWork=undefined;
 $("sWorkSet").onclick=async()=>{$("sWork").textContent="Obtendo localização…";const g=await getPos();if(g.err){$("sWork").textContent=g.err;return}pendingWork={lat:g.lat,lng:g.lng};$("sWork").textContent="Novo local: "+g.lat.toFixed(5)+", "+g.lng.toFixed(5)+" (±"+g.acc+" m). Salve para confirmar."};
 $("dSet").addEventListener("close",()=>{if($("dSet").returnValue!=="ok"){pendingWork=undefined;return}const s=S.settings;
-  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();readHor();s.syncUrl=$("sUrl").value.trim();s.syncToken=$("sTok").value.trim();
+  s.jornada=toMin($("sJor").value)??480;s.sabado=toMin($("sSab").value)??240;const vAnt=s.vespera;s.vespera=toMin($("sVesp").value)??240;s.radius=+$("sRad").value||150;s.feriados=$("sFer").value.trim();readHor();s.syncUrl=$("sUrl").value.trim();s.syncToken=$("sTok").value.trim();
   if(pendingWork!==undefined)s.work=pendingWork;pendingWork=undefined;
-  const pg=toMin($("sPagas").value);S.pagas[view.getFullYear()]=pg||0;for(const k in hcache)delete hcache[k];save();render();toast("Ajustes salvos")});
+  const pg=toMin($("sPagas").value);S.pagas[view.getFullYear()]=pg||0;for(const k in hcache)delete hcache[k];if(s.vespera!==vAnt)reenviaVesperas();save();render();flush();toast("Ajustes salvos")});
 
 /* ---------- Downloads ---------- */
 async function offer(filename,data,mime){
@@ -528,8 +538,9 @@ function monthSheet(wb,y,m){
   const P=(addr,v,fmt,lab)=>{const c=ws.getCell(addr);c.value=v;if(fmt)c.numFmt=fmt;if(lab){c.fill=fill(C.head);c.font={bold:true,color:{argb:C.white}}}else{c.fill=fill(C.row);c.alignment={horizontal:"right"}}};
   P("N3","Horário Normal",null,1);P("O3",T(S.settings.jornada),"[h]:mm");
   P("N4","Sábado",null,1);P("O4",T(S.settings.sabado),"[h]:mm");
+  if(m===11){P("N5","Vésperas 24 e 31/12",null,1);P("O5",T(S.settings.vespera),"[h]:mm")}
   const rows=monthRows(y,m),n=rows.length;
-  rows.forEach((r,ix)=>{const R=ix+2,row=ws.getRow(R);
+  rows.forEach((r,ix)=>{const R=ix+2,row=ws.getRow(R),J=r.vesp?"$O$5":"$O$3";
     const tipo=r.aus?((r.dow===0||r.dow===6||r.hol)?(r.dow===6?((r.aus==="compensacao"||r.aus==="falta")?"Y":"S"):"D"):r.aus==="atestado"?"A":(r.aus==="compensacao"||r.aus==="falta")?"X":"F"):r.cls==="red"?"D":r.dow===6&&r.type!=="normal"?"S":r.type==="falta"?"X":(r.type==="plantao"?"P":"U");
     const incomplete=r.n>0&&!r.complete&&(tipo==="U"||tipo==="P");
     row.getCell(1).value=new Date(Date.UTC(y,m,r.d.getDate()));row.getCell(1).numFmt="dd/mm/yyyy";
@@ -537,8 +548,8 @@ function monthSheet(wb,y,m){
     const tot=`M${R}+IF(AND(B${R}<>"",C${R}="",D${R}="",E${R}<>""),MOD(E${R}-B${R},1),IF(AND(B${R}<>"",C${R}<>""),MOD(C${R}-B${R},1),0)+IF(AND(D${R}<>"",E${R}<>""),MOD(E${R}-D${R},1),0))`;
     const f=(col,formula,res)=>{const c=row.getCell(col);c.value={formula,result:T(res)};c.numFmt="[h]:mm"};
     f(6,tot,r.w);
-    f(7,`IF(OR(L${R}="U",L${R}="P",L${R}="A"),IF(F${R}=0,0,MAX(0,F${R}-$O$3)),IF(OR(L${R}="S",L${R}="Y"),MAX(0,F${R}-$O$4),IF(L${R}="D",F${R},0)))`,r.ext);
-    f(8,`IF(L${R}="X",MAX(0,$O$3-F${R}),IF(L${R}="Y",MAX(0,$O$4-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,OR(E${R}<>"",AND(C${R}<>"",D${R}=""))),MAX(0,$O$3-F${R}),IF(AND(L${R}="S",F${R}>0),MAX(0,$O$4-F${R}),0))))`,r.neg);
+    f(7,`IF(OR(L${R}="U",L${R}="P",L${R}="A"),IF(F${R}=0,0,MAX(0,F${R}-${J})),IF(OR(L${R}="S",L${R}="Y"),MAX(0,F${R}-$O$4),IF(L${R}="D",F${R},0)))`,r.ext);
+    f(8,`IF(L${R}="X",MAX(0,${J}-F${R}),IF(L${R}="Y",MAX(0,$O$4-F${R}),IF(AND(OR(L${R}="U",L${R}="P"),F${R}>0,OR(E${R}<>"",AND(C${R}<>"",D${R}=""))),MAX(0,${J}-F${R}),IF(AND(L${R}="S",F${R}>0),MAX(0,$O$4-F${R}),0))))`,r.neg);
     f(9,`IF(OR(L${R}="S",L${R}="Y"),F${R},0)`,r.sab);
     f(10,`IF(L${R}="D",F${R},0)`,r.dom);
     if(incomplete)row.getCell(8).value={formula:row.getCell(8).value.formula,result:0};
@@ -642,7 +653,7 @@ $("bSyncAll").onclick=async()=>{const u=$("sUrl").value.trim();if(!u){$("sSyncMs
   S.settings.syncUrl=u;S.settings.syncToken=$("sTok").value.trim();Object.keys(S.days).sort().forEach(k=>enqueue(k,[]));save();
   $("sSyncMsg").textContent="Enviando…";await flush();$("sSyncMsg").textContent=syncState==="ok"?"Tudo enviado.":syncState==="senha"?"Senha recusada.":"Não consegui enviar agora. Confira o endereço e a internet."};
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()});
-load();render();flush();
+load();if(!S.vesperaOk){reenviaVesperas();S.vesperaOk=true;save()}render();flush();
 window.__ponto={buildIcs,calc,S:()=>S,setS:o=>{S=o;render()},exportX,monthRows,totals};
 })();
 </script>
